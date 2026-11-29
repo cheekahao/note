@@ -20,6 +20,11 @@
         "label": "MCP"
     },
     {
+        "type": "file",
+        "name": "generative-ui",
+        "label": "生成式UI"
+    },
+    {
         "type": "dir",
         "name": "vibe",
         "label": "AI编码"

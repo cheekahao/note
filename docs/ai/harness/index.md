@@ -68,6 +68,26 @@ flowchart TB
 
 > 术语诚实声明：Prompt / Context Engineering 有较公认定义；Loop / Harness Engineering 是 2025–2026 年兴起的从业者术语、尚无标准规范。本笔记给的是可操作的工作定义。工具链语法会变，四层的责任边界不会。
 
+### 术语底座：先分清这 11 个词
+
+这些词在 24 课里反复出现，但含义常被混用。先建立最小定义，再进入任何一课都不会迷路：**是什么**决定你怎么用，**为什么需要**决定它该不该存在，**没有它会怎样**决定它值不值得学。
+
+| 术语 | 是什么 | 为什么需要 | 没有它会怎样 | 展开 |
+|---|---|---|---|---|
+| **模型（Model）** | 给定前缀续写下一个 token 的系统 | 提供理解、推理与生成能力 | 连一个动作意图都产不出来 | [01](/ai/harness/01-from-model-to-actor) |
+| **Agent** | 围绕目标持续推进任务的系统，可概括为「模型 + Harness」 | 把「回答一次」变成「完成多步工作」 | 只会聊天，不能可靠使用工具、保留状态或恢复任务 | [01](/ai/harness/01-from-model-to-actor) / [13](/ai/harness/13-from-problems-to-cordis) |
+| **Harness** | 模型之外的工程控制层：执行、上下文、循环、权限、记录、恢复 | 把概率输出变成受控、可检查的工作 | 越权执行、无法复现、中断即丢失进度 | [13](/ai/harness/13-from-problems-to-cordis) |
+| **Runtime** | Harness 的具体实现与部署形态 | 明确谁装配能力、谁执行、谁是状态权威 | 组件边界混乱，客户端、工具与数据库各存一份真相 | [23](/ai/harness/23-composition-and-trust) |
+| **Turn / Step** | turn 是一个回合，step 是一次模型请求加工具执行 | 把「回合」与「请求」分开，才能定义唤醒、准入与预算 | 边界含糊，外部输入会打断执行，预算无处安放 | [03](/ai/harness/03-react-and-termination) / [22](/ai/harness/22-agent-loop-and-token-meter) |
+| **Tool calling** | 模型产出 `{ name, arguments }` 意图，宿主校验并执行 | 把概率输出接进真实世界，同时保留宿主控制权 | 模型「说」了却没做，或绕过校验直接执行 | [02](/ai/harness/02-tool-calling) |
+| **Context** | 一次采样进入模型的全部 token | 决定模型这一步能看到什么 | 忘记约束、重复劳动、context rot | [06](/ai/harness/06-context-economics) / [07](/ai/harness/07-context-assembly) |
+| **Compaction** | 不删除日志，只用摘要遮蔽一段送模历史 | 长任务超出窗口时继续工作，同时保留审计能力 | 要么截断丢事实，要么删日志不可回滚 | [08](/ai/harness/08-compaction-and-isolation) / [21](/ai/harness/21-log-as-truth) |
+| **Projection（投影）** | 从事件日志按规则折叠出的某个视图，如送模历史、UI、审计 | 同一份事实服务多个消费者，且随时可重建 | 各端各存一份状态，必然漂移 | [21](/ai/harness/21-log-as-truth) |
+| **Capability seam（能力缝隙）** | 由契约、Provider、Consumer 三角色构成的替换点 | 换实现只改一处，不必 fork 所有工具 | N 个工具 × M 个执行环境，改动面爆炸 | [19](/ai/harness/19-capability-seams) |
+| **不变量（Invariant）** | 系统在任何路径下都必须成立的性质 | 机制可以换，不变量不能；它是验收与回归的标准 | 只能靠口口相传，破坏时说不清是哪一条 | [13](/ai/harness/13-from-problems-to-cordis) / [24](/ai/harness/24-invariants-and-regression) |
+
+> 用法建议：读某一课时，先在这个表里确认它依赖的词，再读该课的「概念澄清」表；两张表合起来就是这一课的最小前置。
+
 ### 三条贯穿全课的不变量
 
 Part I 逐条违反，Part II 逐条兑现：
@@ -132,6 +152,8 @@ Part I 第 12 课交付「传统 harness MVP + 架构问题清单」。每条问
 | [24](/ai/harness/24-invariants-and-regression) | 不变量前移；评测与回归；端到端对照 | P10 |
 
 **四层在两段的分布**：Prompt（04–05、20）、Context（06–09、21）、Loop（03、10–11、17–18、22）、Harness（12–16、19、23–24）。Context 与 Loop 课时最多，因为**绝大多数生产事故落在这两层，而绝大多数教程只讲 Prompt**。
+
+**附录 · 项目架构对照**：[Agnes Harness（AGH）速读](/ai/harness/agnes-harness)，从 FDE 交付、运行时分层、Bundle / Plugin、接缝与证据链，看本系列机制如何落进一个开源产品。
 
 ## 4. 每篇笔记的固定结构
 

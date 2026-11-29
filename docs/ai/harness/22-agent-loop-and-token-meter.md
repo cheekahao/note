@@ -20,6 +20,23 @@
 
 第 3 问的答案不是"能"或"不能"，而是"能被分段回答，但不能用一个常量回答"。这个反直觉的结论是本课的重点。
 
+## 概念澄清
+
+| 概念 | 是什么 | 为什么需要它 | 没有它会怎样 |
+|---|---|---|---|
+| **`kick()`** | 驱动层：循环调用 `turn()` 直到不再唤醒，在外层收口异常并 `finally` 复位 phase；自己不发请求 | 把「驱动与异常收口」从回合体里拿出来 | 异常散落在循环体里，phase 停在错误值，后续唤醒判定失真 |
+| **`turn()`** | 一个回合，内部循环多个 step，负责写 `turn/start` / `turn/end`；它本身不直接调模型 | 给「一次用户意图」一个可结算的边界 | 没有回合边界，压缩、唤醒、结算都找不到挂载点 |
+| **`step()`** | 一次模型请求加其工具调用，写 `step/start` / `step/end`；它是 turn 的内层单位，**一个 turn 含多个 step** | 让请求与工具执行成为可数、可计量的最小单元 | 步数只能靠测试代码 `< 12` 硬截断，预算无处对齐 |
+| **`preStep()`（admission）** | 进入 step 前的准入点：认领 inbox、取 model selection、`tools.resolve()`、`systemPrompt.assemble()`、跑 `agent/pre-step` waterfall，返回 enter 或 reject | 把压缩、改写、拒绝集中到唯一挂载点，是 P1 的落点 | 策略只能塞进循环体，加一条「请求前判压」就要改主循环 |
+| **inbox / phase** | inbox 是外部输入的排队处，不直接进模型；phase 是 `idle` / `running` / `wakeRequested` 三态唤醒机 | 让新输入不打断正在执行的 step，同时唤醒不丢、不重复驱动 | 输入直接打断 step；或唤醒丢失、同一 turn 被重复驱动 |
+| **`TokenMeasurement`** | 某个 `logRevision` 上的 detached immutable 压力快照：双基线、带符号增量、节点明细与总量 | 让成本可复现且支持 O(1) 增量，替代 `len/4` 单点估算 | 只有一个数：分不清基线、不支持增量，压不动 O(n) 全量扫描 |
+
+- **依赖关系**：
+  - 嵌套关系先记牢：`kick()` 驱动多个 `turn()`，每个 turn 内部循环多个 `step()`，四层是包含关系不是并列。
+  - admission 卡在 turn 与 step 之间：每个 step 之前都要过一次 `preStep()`，策略只在这一处生效。
+  - inbox 与 phase 是准入的两侧：输入先进 inbox，phase 决定何时认领，所以「用户按下回车」不等于「消息立刻进模型」。
+  - 计量挂在日志之后：`TokenMeasurement` 用 `logRevision` 对齐已消费事件，描述的是「读到第几个事件时」的压力，不是实时值。
+
 ## 核心原理
 
 ### 如果没有这个机制会怎样

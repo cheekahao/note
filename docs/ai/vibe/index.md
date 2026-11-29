@@ -406,7 +406,7 @@ flowchart LR
 | --- | --- |
 | **Seed** | 访谈答案结晶出的**不可变规范**（frozen Pydantic model）：goal / ontology / acceptance criteria (AC) / constraints |
 | **Ambiguity gate** | `Ambiguity = 1 - Σ(clarity_i × weight_i)`，阈值 **≤ 0.2** 才准生成 Seed（可 `force` 越过） |
-| **三阶段评估** | Mechanical（lint/build/test，$0，唯一能授予 acceptance）→ Semantic（$$）→ Multi-Model Consensus（$$$） |
+| **三阶段评估** | Mechanical（lint/build/test，\$0，唯一能授予 acceptance）→ Semantic（\$\$）→ Multi-Model Consensus（\$\$\$） |
 | **PAL Router** | 模型分级 `frugal(1x) → standard(10x) → frontier(30x)`，失败升级、不自动降级 |
 | **Event Sourcing** | 所有状态变更 append-only 写入 SQLite，支持 replay / checkpoint / session 恢复 |
 | **收敛** | ontology similarity ≥ 0.95 或 30 代上限时停止 |
