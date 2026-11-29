@@ -26,8 +26,11 @@
   },
   "homepage": "https://github.com/cheekahao/note#readme",
   "devDependencies": {
+    "katex": "^0.16.47",
     "less": "^4.4.2",
     "mermaid": "^11.12.1",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0",
     "rspress": "^1.47.0",
     "rspress-plugin-mermaid": "^0.3.0",
     "typescript": "^5.9.3"

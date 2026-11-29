@@ -1,5 +1,7 @@
 import { defineConfig } from 'rspress/config';
 import mermaid from 'rspress-plugin-mermaid';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
 
 export default defineConfig({
     // 基础配置
@@ -32,6 +34,8 @@ export default defineConfig({
     markdown: {
         checkDeadLinks: true,
         showLineNumbers: true,
+        remarkPlugins: [remarkMath],
+        rehypePlugins: [[rehypeKatex, { strict: 'ignore' }]],
     },
 });
 
