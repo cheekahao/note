@@ -104,6 +104,18 @@
                 "link": "/ai/mcp/"
             },
             {
+                "text": "RAG与知识工程",
+                "link": "/ai/rag-wiki-ontology"
+            },
+            {
+                "text": "幻觉检测",
+                "link": "/ai/hallucination-detection"
+            },
+            {
+                "text": "生成式UI",
+                "link": "/ai/generative-ui"
+            },
+            {
                 "text": "AI编码",
                 "link": "/ai/vibe/"
             }

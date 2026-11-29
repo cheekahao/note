@@ -21,6 +21,16 @@
     },
     {
         "type": "file",
+        "name": "rag-wiki-ontology",
+        "label": "RAG、LLM Wiki与本体论"
+    },
+    {
+        "type": "file",
+        "name": "hallucination-detection",
+        "label": "幻觉检测"
+    },
+    {
+        "type": "file",
         "name": "generative-ui",
         "label": "生成式UI"
     },
