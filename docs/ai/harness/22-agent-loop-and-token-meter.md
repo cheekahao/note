@@ -2,7 +2,7 @@
 
 > **一句话结论**：主循环用 `kick / turn / preStep / step` 四层结构把"驱动、回合、准入、请求"分开，所有跨层策略集中挂在 `agent/pre-step` waterfall；而成本没有单一上限常量，由 TokenMeasurement 在某个 `logRevision` 上给出可复现的压力快照。
 >
-> **对照缺陷：P1（策略焊死主循环）、D5（无计量、全量入窗）**｜**P0 落点：Token 计量与成本/延迟**
+> **对照缺陷：P1（策略焊死主循环）、D5（无计量、全量入窗）**｜**附带交付：Token 计量与成本/延迟**
 >
 > **本课修的是**：MVP `stage1()` 单函数五职责，没有宿主预算，runaway 只能靠测试代码 `< 12` 硬截断；第 06 课的 `len/4` 估算器只给一个数，既不区分基线，也不支持增量。
 >
@@ -28,7 +28,7 @@
 2. **但**「拆开」不等于「拆成五个普通函数」，**所以**边界按可结算单位划：`kick()` 驱动多个 `turn()`，每个 turn 循环多个 `step()`，`preStep()` 卡在 turn 与 step 之间做准入。
 3. **而**压缩、改写、拒绝都需要「模型调用前」这一个时刻，**所以**它们一起挂到 `agent/pre-step` 的 waterfall 上——第 17 课的监听器语义在这里第一次有了稳定挂载点；**而**这些挂载点产生的事件要按「是否必须能重建请求」分成持久与瞬时两类，骨架是 `turn/start → … → turn/end`。
 4. **又因为**外部输入不该打断正在执行的 step，**所以**入口先落 inbox、由 phase（`idle` / `running` / `wakeRequested`）三态决定何时认领；「用户按下回车」于是不等于「消息立刻进模型」，这个延迟必须写进日志才不违反可重建。
-5. **因此**「这个任务最多花多少钱」没有单一常量答案：预算分散在 `agent.ts` 约 590 的 `max-tokens`、goal round budget、`index.ts:202` 的 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`、`compactionRetries`、`guard/timeout-policy/` 五处，成本改由 `TokenMeasurement` 在某个 `logRevision` 上给快照——双基线、带符号增量、影子价格保 O(1)。
+5. **因此**「这个任务最多花多少钱」没有单一常量答案：预算分散在 `agent.ts:364-369` 的 `max-tokens` 粘滞、goal round budget、`constants.ts:6` 的单步并发上限、`compactionRetries`、`guard/timeout-policy/` 五处，成本改由 `TokenMeasurement` 在某个 `logRevision` 上给快照——双基线、带符号增量、影子价格保 O(1)。
 
 本课交付物：`kick / turn / preStep / step` 四层结构 + inbox/phase 唤醒机 + `TokenMeasurement`，把 `steps < 12` 的假上限换成可归因的分段压力快照。
 
@@ -162,17 +162,19 @@ turn/start → agent/pre-step → step/start → agent/request → llm/stream
 
 | 约束 | 位置 |
 |---|---|
-| `max-tokens` 粘滞结束 turn | `agent.ts` 约 590 |
+| `max-tokens` 粘滞结束 turn | `agent.ts:364-369`（注释与 `turnEnds` 赋值） |
 | goal round budget | `packages/goal/goal/src/fold.ts`、`packages/goal/goal-round-driver/src/index.ts` |
-| 单步工具并发上限 | `packages/core/agent-loop/src/index.ts:202` `DEFAULT_MAX_PARALLEL_TOOL_CALLS` |
+| 单步工具并发上限 | `index.ts:202` 只是 re-export，定义在 `packages/core/agent-loop/src/constants.ts:6` |
 | 压缩重试预算 | `packages/compaction/compaction-basic/src/index.ts` `compactionRetries` |
 | 协作式工具超时 | `packages/guard/timeout-policy/` |
 
 分散的好处是各能力域可插拔：加一个 goal 就自带它的预算，不必改主循环。代价是**很难回答"这个任务最多花多少钱"**——诊断成本异常必须逐个检查这些位置，而不是找一个全局常量。
 
+这和 [第 03 课](/ai/harness/03-react-and-termination)的判据表看起来冲突，其实是两次走法的差异，值得停一下。03 把「宿主策略：预算与步数上限」列为强终止判据，说的是**边界必须由宿主掌握，而不是由模型自述完成**；22 说的是 dsh 选择**不把边界收敛成一个常量**。两者不矛盾：dsh 满足了「宿主掌握边界」，只是把它按能力域拆开，让每个能力自带预算。真正的教训是——**「有宿主预算」是必要条件，「有单一 CAP」只是一个实现选择**。如果你把 03 的判据读成「必须有一个 `maxSteps`」，就读反了。
+
 所以在 MVP 里 `steps < 12` 那种"看起来有个上限"的写法，是一种假安全感：它既不是宿主预算，也无法覆盖 token、并发、重试。
 
-### Token 计量（P0）
+### Token 计量
 
 预算分散意味着成本必须能分段归因，否则「查五处」等于查不了。这一节给出 `TokenMeasurement` 的双基线与影子价格，落主线第 5 条的后半段，也是第 06 课 `len/4` 估算器的正式替代。
 
@@ -260,7 +262,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 2. `330,345p` 应看到 `preStep` 的准入逻辑与 waterfall 调用；数一数进入 step 前做了几件事。
 3. `438,450p` 应看到 `step()` 内部从渲染到结算的顺序，确认工具调用在模型请求之后。
 4. `token-meter.md` 前 55 行应出现双基线（`usage` / `estimated`）与影子价格的说法。
-5. `grep` 应命中 `index.ts:202` 的 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`，确认它是常量而非配置中心。
+5. `grep` 应命中 `index.ts:202` 的一行 re-export 与 `constants.ts:6` 的真实定义，确认它是模块常量而非配置中心。
 6. `--stage 1` 的输出是本课反面证据：留意"单函数五职责""无宿主预算""`< 12` 硬截断"。
 
 **定量练习**：用第 06 课 `scratch-06.mjs` 的 `measure()` 造 10 步轨迹，回答：
@@ -302,7 +304,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 
 <details><summary>参考答案</summary>
 
-例如：`max-tokens` 粘滞结束 turn（`agent.ts` 约 590）、goal round budget（`packages/goal/`）、单步工具并发上限（`packages/core/agent-loop/src/index.ts:202`）、压缩重试预算（`compactionRetries`）、协作式工具超时（`packages/guard/timeout-policy/`）。利：各能力域自带边界、可插拔；弊：没有单点 CAP，"这个任务最多花多少钱"难以一句话回答，诊断要逐处检查。
+例如：`max-tokens` 粘滞结束 turn（`agent.ts:364-369`）、goal round budget（`packages/goal/`）、单步工具并发上限（`constants.ts:6`，由 `index.ts:202` re-export）、压缩重试预算（`compactionRetries`）、协作式工具超时（`packages/guard/timeout-policy/`）。利：各能力域自带边界、可插拔；弊：没有单点 CAP，"这个任务最多花多少钱"难以一句话回答，诊断要逐处检查。
 
 </details>
 
@@ -325,7 +327,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 ## 缺陷闭环与下一课
 
 - **P1 / D2 / D3 → MVP 证据 → 本课修法**：`stage1()` 单函数五职责、无宿主预算、runaway 只能靠测试代码 `< 12` 硬截断。`preStep()` 的 `agent/pre-step` waterfall 把装配、判压、改写、拒绝拆成可插拔监听器；turn/step 状态机与 phase/inbox 让外部输入有明确语义；分散式预算让每个能力域自己承担边界。
-- **D5 / P0 → 本课修法**：第 06 课手写 `len/4` 估算器只给了一个数。本课的 `TokenMeasurement` 给出双基线、位置计价、视觉 token、影子价格与 `logRevision` 对齐——**从"能算"升级到"算得可复现且 O(1)"**。
+- **D5 → 本课修法**：第 06 课手写 `len/4` 估算器只给了一个数。本课的 `TokenMeasurement` 给出双基线、位置计价、视觉 token、影子价格与 `logRevision` 对齐——**从"能算"升级到"算得可复现且 O(1)"**。
 - **P10 伏笔**：`surfaceTokens === sum(node prices)` 这类恒等式写进了类型文档，可被测试与静态检查验证（第 24 课）。
 
 下一课从"跑起来"转到"怎么交付"：[第 23 课 · 组合部署与信任边界](/ai/harness/23-composition-and-trust)。同一套运行时如何变成 web / headless / sdk / acp 多种形态，以及凭证、权限、沙箱如何组成边界。

@@ -221,9 +221,35 @@ node harness-mvp.mjs --json | python3 -c \
   "import json,sys; s=json.load(sys.stdin)[2]; print('\n'.join(s['evidence']))"
 ```
 
-**你会看到什么**：第一条命令打印出「session.json 长度=N 字节，压缩前版本已丢失」，第三条命令把 stage 2 的全部证据逐条列出。第二条命令打开的源码里，你能看到 `JSON.stringify(after)` 与两个 `clone` 并排——「覆盖写回」和「复制式 fork」其实是同一个数据模型的两种症状。
+**你会看到什么**：第一条命令打印出「session.json 长度=279 字节，压缩前版本已丢失」，第三条命令把 stage 2 的全部证据逐条列出。第二条命令打开的源码里，你能看到 `JSON.stringify(after)` 与两个 `clone` 并排——「覆盖写回」和「复制式 fork」其实是同一个数据模型的两种症状。
 
-**手写补全练习**：在 `scratch-09.mjs` 里造一条 v1 事件混入 v2 日志，运行 `migrate1to2` 后断言所有事件都有 `content` 与 `trust`；再模拟「写到一半崩溃」——手工截断 JSONL 最后一行，实现一个跳过 torn tail 的读取函数，确认前面事件仍可恢复。这个练习有两个落点：迁移必须是「读时升版」而不是「写时改历史」；恢复必须容忍「最后一行不完整」这一现实，否则一次断电就能毁掉整个会话。
+**手写补全练习**：下面的脚本把「迁移」与「撕裂写」两件事一次验证完——它造一条 v1 事件混进 v2 日志，再故意把最后一行截断：
+
+```js
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const FILE = '/tmp/session-course.jsonl';
+writeFileSync(FILE, '');
+appendFileSync(FILE, JSON.stringify({ v: 1, seq: 1, text: '统计 .ts 文件' }) + '\n');
+appendFileSync(FILE, JSON.stringify({ v: 2, seq: 2, content: '改用 JSON', trust: 'user' }) + '\n');
+appendFileSync(FILE, '{"v":2,"seq":3,"content":"被截');        // 模拟写到一半崩溃
+
+const migrate = (e) => (e.v === 1 ? { ...e, v: 2, content: e.text, trust: 'user' } : e);
+const readAll = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean)
+  .flatMap((line) => { try { return [migrate(JSON.parse(line))]; } catch { return []; } });
+
+const events = readAll(FILE);
+console.log('可恢复事件数:', events.length, 'seq:', events.map((e) => e.seq));
+console.log('全部有 content/trust:', events.every((e) => 'content' in e && 'trust' in e));
+```
+
+预期输出：
+
+```text
+可恢复事件数: 2 seq: [ 1, 2 ]
+全部有 content/trust: true
+```
+
+两个落点都在这几行里：**迁移是读时升版**（`migrate` 派生新对象，原事件不动），**恢复容忍最后一行不完整**（`try/catch` 跳过 torn tail，前两条仍然可读）。反例也很清楚：把读取写成 `JSON.parse(整个文件)` 或「写时改历史」，一次断电就毁掉整条会话。
 
 ## 常见误区
 

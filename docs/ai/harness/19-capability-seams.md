@@ -156,9 +156,9 @@ flowchart LR
 | 加面向模型能力 | 注册 `ctx.tools`（schema 自动进提示） |
 | 加 shell 执行 | 注册 `ctx.shell` 后端 |
 | 拦截请求 / 工具 / turn | `agent/*`、`tools/*` 事件 |
-| 在 turn 边界 fork 会话 | `ctx.agents.create({ sessionId, seed, ... })` |
+| 在 turn 边界 fork 会话 | `ctx.agents.create({ sessionId, source, inheritedEventCount, meta: { isSeeded: true } })` |
 
-这张表的存在本身就是对 P1 的回应：扩展点是**穷举且有文档的**，每个新需求都有指定挂载位置，而不是"在主循环里再加一个 `if`"。
+这张表的存在本身就是对**不变量三（扩展不改核心）**的回应：扩展点是**穷举且有文档的**，每个新需求都有指定挂载位置，而不是"在主循环里再加一个 `if`"。注意它是 P1 的**远亲**而非答案——P1 说的「策略不可组合」由 17 / 22 的事件挂载点解决，这张表解决的是「能力往哪挂」。
 
 ### 相邻概念的边界
 
@@ -249,7 +249,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 
 1. **seam 是三角色，不是文件拆分**：Definition 稳定、Provider 可换、Consumer 不感知（主线 2、3）。
 2. **执行世界是一个整体**：fs 与 subprocess 共享同一世界，换就一起换，否则语义撕裂（主线 4）。
-3. **扩展点是有表的**：`Where new behavior goes` 把常见需求映射到固定挂载点，这是对 P1 的结构性回答（主线 5）。
+3. **扩展点是有表的**：`Where new behavior goes` 把常见需求映射到固定挂载点，这是对不变量三（扩展不改核心）的结构性回答（主线 5）。
 4. **MCP / PTC / subagent 不同层**：接入、编排、委托，别混为一类（主线 5）。
 
 留下的缺口：执行世界可以换了，提示词还是一坨字符串——`--stage 4` 里「卸载前提示段=2，卸载后=2」，第 20 课接这段。
@@ -300,6 +300,6 @@ MCP 改变"能力接入"：把外部 server 暴露为原生工具。PTC / Code-a
 ## 缺陷闭环与下一课
 
 - **P5 → MVP 证据 → 本课修法**：`--stage 4` 输出"硬编码本地 vfs 的真实工具=3/3，换执行世界需改动全部"。本课的三角色把"执行世界"从工具实现里抽出来：Definition 稳定、Provider 可换、Consumer 不变；共享执行世界保证 fs 与 subprocess 一起迁移。第 14 课的服务仓库是它的前提，第 17 课的事件让新能力无需改主循环。
-- **附带回应 P1**：`Where new behavior goes` 表证明扩展点是穷举且有文档的，而不是每个需求都往主循环里加 `if`。
+- **附带回应不变量三**：`Where new behavior goes` 表证明扩展点是穷举且有文档的，而不是每个需求都往主循环里加 `if`。它不是 P1 的答案（P1 归 17 / 22），不要在这条上过度认领。
 
 下一课把视角从"能力怎么接"转到"提示怎么拼"：[第 20 课 · 提示段作为可组合程序；模型适配层与推理模型](/ai/harness/20-prompt-sections-and-adapter)。那一课修的是 P2——提示词还是模板字符串时，注册、排序、卸载全都无从谈起。

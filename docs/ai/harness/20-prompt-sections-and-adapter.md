@@ -2,7 +2,7 @@
 
 > **一句话结论**：提示词不是一段模板字符串，而是"由注册产生、按确定性顺序装配、可整体撤销"的有序段集合；推理模型的 reasoning 轨迹则由适配层翻译成双轨流，文本归 durable 块所有。
 >
-> **对照缺陷：P2**（提示词是模板字符串）｜**P0 落点：推理模型与测试时计算**
+> **对照缺陷：P2**（提示词是模板字符串）｜**附带交付：推理模型适配层**（第 01 课 effort 概念的落地）
 >
 > **本课修的是**：MVP `--stage 4` 中提示段靠字符串拼接，卸载后幽灵段仍在——`卸载前提示段=2，卸载后=2`、`assemble() 仍含 EXTRA 段=true`；`renderSystem()` 无法按段注册、排序、覆盖、卸载。
 >
@@ -20,13 +20,13 @@ MVP 里的失败现象很具体：`renderSystem()` 把身份、约束、工具�
 2. 为什么**确定性排序**是"可重建性"要求，而不只是排版美观？
 3. 推理模型返回 reasoning 轨迹时，适配层要怎么处理，才既不污染上下文、也不污染日志？
 
-第 3 问是上一轮评审的 4 项 P0 之一：第 01 课只讲了"模型观与 effort 概念"，本课要落到真实实现。
+第 3 问不是本课的主题延伸，而是第 01 课留下的欠账：那里只讲了「推理模型把思考变成预算」这个概念，没有回答「宿主拿这段轨迹怎么办」。本课把它落到真实适配层。
 
 ## 本课的逻辑主线
 
 1. **因为**第 19 课让工具集与执行世界都可以换，**所以**提示词必须跟着能按段注册、排序、卸载；而 `renderSystem()` 的字符串拼接只有「当前值」、没有「结构」，`--stage 4` 的「卸载后提示段=2」与「`assemble()` 仍含 EXTRA 段」就是 P2 的两个症状。
 2. **但**仅仅「有结构」不够：注册集合相同就必须渲染出相同提示，**所以**需要确定性排序——`SECTION_ORDERS` 的全局 order 常量加同序按名字排，否则同一会话在两台机器上重建出的请求不同，「模型可见即可重建」当场失效。
-3. **而**注册必须与撤销成对，**所以** `section()` 返回精确 disposer、由第 16 课的 `effect()` 按 LIFO 撤销；`EXTRA` 幽灵段赖着不走，根源就是它只存在于字符串里、没有 disposer。
+3. **而**注册必须与撤销成对，**所以** `section()` 返回精确 disposer，交给第 16 课的 `effect()` 统一撤销；`EXTRA` 幽灵段赖着不走，根源就是它只存在于字符串里、没有 disposer。
 4. **又因为**工具 schema 与模式规则都要动态进提示，**所以**静态 `section()` 与动态 `context()` 必须分离：静态段前置吃 KV cache，运行时事实后置不击穿前缀，第 04 课把两者混在一个字符串里的代价由此付清。
 5. **因此**第 3 问接在同一个适配层上：`reasoningEffort` 四档白名单校验（非法档抛 `UNSUPPORTED_REASONING_EFFORT`）、`thinking_delta → reasoning-delta` 双路翻译、durable 块拥有全部文本而只留最小 signature——reasoning 不回灌 messages。
 
@@ -128,7 +128,7 @@ flowchart LR
 
 第 04 课的 `renderSystem()` 把两者混在一个字符串里，结果每次 cwd 或时间变化都会击穿缓存前缀。分离之后，"什么会变"变成显式的类型决策，而不是拼接顺序的副作用。
 
-### 推理模型的适配层（P0）
+### 推理模型的适配层
 
 提示侧的结构到 `assemble()` 为止已经完整，剩下的缺口在模型边界另一侧：reasoning 返回时归谁。这一节落主线第 5 条——双路翻译、四档校验、durable 块拥有文本。
 
@@ -158,15 +158,15 @@ flowchart LR
 
 ## dsh 源码精读
 
-上面四个机制都要落到源码锚点上，否则「确定性排序」「精确 disposer」只是口号。这一节验证主线第 2 条的 `SECTION_ORDERS:136`、第 3 条的 `section():485`、第 5 条的 `serialize.ts:147-156` 四档白名单校验。
+上面四个机制都要落到源码锚点上，否则「确定性排序」「精确 disposer」只是口号。这一节验证主线第 2 条的 `SECTION_ORDERS`、第 3 条的 `section()`、第 5 条的 `serialize.ts` 四档白名单校验。
 
-`packages/core/system-prompt/src/index.ts` 三个锚点（行号已抽查）：
+`packages/core/system-prompt/src/index.ts` 三个锚点（行号已用 `grep -n` 复验）：
 
 | 锚点 | 读什么 | 为什么关键 |
 |---|---|---|
-| `:136` `SECTION_ORDERS` | 确定性排序的中心常量 | 装配顺序的集中声明处；改它等于改所有回放结果 |
-| `:485` `section()` | 段注册，返回精确 disposer | 幽灵段消失的机制本体 |
-| `:621` `assemble()` | waterfall 装配 | 策略统一改写点，也是"顺序 + 覆盖"的汇合处 |
+| `:191` `SECTION_ORDERS` | 确定性排序的中心常量 | 装配顺序的集中声明处；改它等于改所有回放结果 |
+| `:545` `section()` | 段注册，返回精确 disposer | 幽灵段消失的机制本体 |
+| `:691` `assemble()` | waterfall 装配 | 策略统一改写点，也是"顺序 + 覆盖"的汇合处 |
 
 `packages/llm/llm-deepseek/src/serialize.ts:147-156`：
 
@@ -189,7 +189,7 @@ thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
 
 这三条解读证明的是「翻译与校验确实发生在适配层」；它没证明的是四档之间的 thinking 预算真的单调——`max` 是否一定比 `high` 想得更多，只能靠第 12 课的 eval 分布去看，读序列化代码看不出来。
 
-补充锚点 `serialize.ts:67`：它明确 *User and tool-result content omits reasoning and tool-call blocks*——**reasoning 不回灌进 messages**。原因在权衡一节展开。
+补充锚点 `serialize.ts:43`：它明确 *User and tool-result content omits reasoning and tool-call blocks*——**reasoning 不回灌进 messages**。原因在权衡一节展开。
 
 `packages/llm/llm-deepseek/src/translate.ts:52-54,74-79`：
 
@@ -201,7 +201,7 @@ case 'thinking':
 if (delta.type === 'thinking_delta' && content.type === 'reasoning') { ... }
 ```
 
-这两段分别处理"非流式落块"与"流式增量"：供应商的 `thinking` / `thinking_delta` 被翻译成 harness 的 `reasoning` 内容与 `reasoning-delta` 帧。`translate.ts:128-129` 进一步把持久块重新展开成 `text-delta` / `reasoning-delta` 双轨流——第 11 课手写的"双轨流式"在这里落地。
+这两段分别处理"非流式落块"与"流式增量"：供应商的 `thinking` / `thinking_delta` 被翻译成 harness 的 `reasoning` 内容与 `reasoning-delta` 帧。`translate.ts:136` 进一步把持久块重新展开成 `text-delta` / `reasoning-delta` 双轨流——第 11 课手写的"双轨流式"在这里落地。
 
 `packages/llm/llm-deepseek/src/replay.ts:1-10`：
 
@@ -237,11 +237,11 @@ type ReplayBlock = 'text' | 'reasoning' | 'tool-call'   // 可选 signature
 
 ```bash
 cd /Users/cheeka/code/deepseek-harness
-sed -n '130,145p' packages/core/system-prompt/src/index.ts
-sed -n '480,495p' packages/core/system-prompt/src/index.ts
-sed -n '617,630p' packages/core/system-prompt/src/index.ts
-sed -n '145,160p' packages/llm/llm-deepseek/src/serialize.ts
-sed -n '50,56p;72,80p;126,131p' packages/llm/llm-deepseek/src/translate.ts
+sed -n '185,205p' packages/core/system-prompt/src/index.ts    # SECTION_ORDERS
+sed -n '538,556p' packages/core/system-prompt/src/index.ts    # section()
+sed -n '686,700p' packages/core/system-prompt/src/index.ts    # assemble()
+sed -n '40,48p'   packages/llm/llm-deepseek/src/serialize.ts  # reasoning 不回灌
+sed -n '50,56p;72,80p;132,140p' packages/llm/llm-deepseek/src/translate.ts
 sed -n '1,12p'   packages/llm/llm-deepseek/src/replay.ts
 
 # 回看反面证据：模板字符串 + EXTRA 幽灵
@@ -313,6 +313,6 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 ## 缺陷闭环与下一课
 
 - **P2 → MVP 证据 → 本课修法**：`--stage 4` 输出"卸载前提示段=2，卸载后=2""`assemble()` 仍含 EXTRA 段=true"，说明 `renderSystem()` 无法按段注册/排序/覆盖/卸载。本课的 `SECTION_ORDERS`（确定性排序）、`section()`（精确 disposer）、`assemble()`（waterfall）把提示词变成可组合程序；第 16 课的 effect 保证卸载干净，HMR-safety 测试防止回归。
-- **P0 推理模型 → 本课修法**：第 01 课只讲模型观与 effort 概念，本课给出适配层真实实现——四档校验、`thinking_delta → reasoning-delta`、durable 块拥有文本、最小签名重放。
+- **推理模型 → 本课修法**：第 01 课只讲模型观与 effort 概念，本课给出适配层真实实现——四档校验、`thinking_delta → reasoning-delta`、durable 块拥有文本、最小签名重放。
 
 下一课把"提示"与"日志"接起来：[第 21 课 · 日志即真相：投影、`surfaceOp` 与格式迁移](/ai/harness/21-log-as-truth)。那一课回答一个更尖锐的问题——压缩之后，模型看到摘要，审计还能看到完整历史吗？

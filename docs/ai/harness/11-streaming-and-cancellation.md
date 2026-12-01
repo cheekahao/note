@@ -3,7 +3,7 @@
 > **一句话结论**：取消不是「什么都没发生」，而是一串必须被结算的事实；系统要保证的不是「动作没发生」，而是「每个 tool call 都有配对结果，且状态不说谎」。
 >
 > 定位：Part I · 四层位置：Loop × Context
-> 关联缺陷：**取消后留下悬空 tool call**（中断语义完全缺失，无结算、无双轨）
+> 关联缺陷：**D7 的一个变体**——中断后留下悬空 tool call，状态没有结算位（→ P7）；Part II 第 21 / 22 课
 > 前置：[第 10 课](/ai/harness/10-reliability-and-trust) · 下一课：[第 12 课](/ai/harness/12-extensibility-and-eval) · [课程总览](/ai/harness/)
 
 ## 本课要回答的问题
@@ -131,9 +131,7 @@ flowchart TD
 
 主线第 4、5 条需要一段能断言的结算代码，主线第 1 条需要一次「撤不回」的现场。这一节的 `settle` 验证的是「以 calls 为驱动就不会悬空」，而 MVP 的 `continue` 分支正好提供了反例。
 
-MVP 没有真正的流式实现（这是 T2 红线：≤350 行）。但 `stage1()` 的 `continue` 分支（`:138-140`）和 `stage2()` 的压缩都制造了「消息不配对」的等价问题。
-
-换句话说，MVP 没有流式，却有流式最典型的 bug：某个分支跳过了 result 回填，assistant 消息里的 `toolCalls` 就永远等不到对应的 `tool` 消息。
+MVP 没有真正的流式实现（这是 T2 红线：≤350 行）。它埋下的同类问题只有一处：`stage1()` 的 `continue` 分支（`:138-140`）。要看清这一点，还得先排除一个误读——`stage2()` 的压缩**不会**制造不配对消息：`splice(1, messages.length - 3, ...)` 保留首条与最后两条，而最后两条恰好是 `assistant(toolCalls)` + `tool(result)`。把压缩当成「消息不配对」的证据是错的。
 
 **手写补全**（`scratch-11.mjs`）：一个最小 settle 骨架。
 
@@ -204,7 +202,25 @@ sed -n '136,144p' harness-mvp.mjs     # continue 之后没有回填
 node harness-mvp.mjs --stage 1
 ```
 
-**你会看到什么**：第一条命令打开 `stage1()` 里 `continue` 附近的那几行，你会看到某个分支直接跳到下一轮，**没有为已产生的 tool call 写回 result**。第二条命令跑 stage 1，输出的证据里能对上「消息不配对」的等价现象。
+**你会看到什么**：第一条命令打开 `stage1()` 里 `continue` 附近的那几行，你能看到校验失败的分支直接跳到下一轮，**没有为已产生的 tool call 写回 result**。
+
+但要做好心理准备：第二条命令跑 stage 1 时，**看不到任何「消息不配对」的证据**——默认脚本里的工具名与参数全部合法，`continue` 分支一次都不会触发。stage 1 的三条证据讲的是步数、能力与职责，不是配对。这正是本课要强调的方法论：**缺陷必须能被触发，才算证据**。要真正复现，得自己喂一条非法调用：
+
+```js
+// 复现 continue 造成的悬空：把 MVP 的失败分支单独抽出来跑
+const messages = [{ role: 'user', content: '统计 .ts 文件' }];
+const reply = { toolCalls: [{ name: 'rm_rf', arguments: {} }] };   // 非法工具名
+messages.push({ role: 'assistant', content: '我先清理', toolCalls: reply.toolCalls });
+for (const call of reply.toolCalls) {
+  if (call.name !== 'rm_rf') continue;          // 对应 MVP 的 validate 失败 → continue
+  messages.push({ role: 'tool', name: call.name, content: 'ok' });
+}
+const dangling = messages.filter(m => m.role === 'assistant' && m.toolCalls)
+  .flatMap(m => m.toolCalls).filter(c => !messages.some(m => m.role === 'tool' && m.name === c.name));
+console.log('悬空 tool call 数:', dangling.length);
+```
+
+预期输出 `悬空 tool call 数: 1`。这一段不是 MVP 的原文，而是把它的失败分支单独放大后的最小复现；用它对照 `settle()` 的输出，才能看到「以 calls 为驱动」到底修掉了什么。
 
 **手写补全练习**：给 `scratch-11.mjs` 加一个断言——「结算后 messages 中每个 assistant toolCalls 都有同 id 的 tool result」；然后把 `aborted=false`、`results=[]` 传进去，观察它如何给每个 call 都补一条 `TOOL_NOT_STARTED`，并讨论这是否掩盖了一个真实 bug（提示：应该是，所以这个状态要配告警）。
 

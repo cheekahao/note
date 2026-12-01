@@ -21,6 +21,11 @@
     },
     {
         "type": "file",
+        "name": "interdisciplinary-ai",
+        "label": "AI的跨学科知识地图"
+    },
+    {
+        "type": "file",
         "name": "rag-wiki-ontology",
         "label": "RAG、LLM Wiki与本体论"
     },
@@ -33,6 +38,11 @@
         "type": "file",
         "name": "generative-ui",
         "label": "生成式UI"
+    },
+    {
+        "type": "file",
+        "name": "agent-frameworks-comparison",
+        "label": "Agent框架选型"
     },
     {
         "type": "dir",

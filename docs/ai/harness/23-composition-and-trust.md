@@ -2,7 +2,7 @@
 
 > **一句话结论**：同一套运行时的多种交付形态靠 profile / bundle / patch 三层叠出来，而不是靠 `if`；安全靠凭证引用、两个正交旋钮、沙箱隔离与单调 guard 四层共同构成，任何单独一层都不是防线。
 >
-> **对照缺陷：P9（配置散落、靠 if 分支）、D8/P8（策略可被洗掉）**｜**P0 落点：安全与信任边界**
+> **对照缺陷：P9（配置散落、靠 if 分支）、D8/P8（策略可被洗掉）**｜**附带交付：安全与信任边界**
 >
 > **本课修的是**：MVP `stage3()` 把运行形态硬编码在函数里，`deny` 规则在装配过程中被洗掉，越权写入成功。
 >
@@ -46,7 +46,7 @@ if (mode === 'web') { /* 换一套提示 */ }
 | **bundle** | 一组自带 `cordis.patch.yml` 的插件集合，按序应用；`dsh-base` 是基座，`sdk-minimal` 例外地不叠 base | 共通配置只写一次，各形态在其上重述差异 | 每个形态复制一份完整配置，改一处要同步多处 |
 | **patch** | 按 row id **整块替换**该行 `config` 的覆盖层：不 merge、末次写入胜出、行序无语义 | 让五层叠加的结果可预测、可 dump | 以为写一行就局部覆盖，实际整块被冲掉；靠调行序「控制加载」而无效 |
 | **凭证引用（`CredentialRef`）** | POSIX 环境变量名风格的 branded string，只标识「去哪取」；值由 Provider 持有，消费者每次操作重新 resolve | 让密钥不进上下文与日志，同时支持轮换零重启 | 值写进配置后进上下文与日志，其余防线被从日志侧绕过 |
-| **沙箱** | 让执行世界与宿主分离的隔离层，`sandbox/mode` 决定能碰哪里（如 `workspace-write`） | 越权动作缺少可落地的执行世界，是 P0 的一层 | 策略再严也作用在宿主上，越权写入直接落在宿主文件系统 |
+| **沙箱** | 让执行世界与宿主分离的隔离层，`sandbox/mode` 决定能碰哪里（如 `workspace-write`） | 越权动作缺少可落地的执行世界，是信任边界的一层 | 策略再严也作用在宿主上，越权写入直接落在宿主文件系统 |
 | **信任边界** | 单调 guard、权限预设（`sandbox/mode` × `approval/policy`）、沙箱、凭证引用四层合取的边界；单层不算 | 让策略不可洗、配置不被误配放宽、世界隔离、密钥不外泄同时成立 | `--stage 3` 那样：`deny` 被洗掉、越权写入成功，且日志里查不到来源 |
 
 - **依赖关系**：
@@ -98,7 +98,7 @@ flowchart TB
     R --> D["--dump-config 可观测"]
 ```
 
-`packages/bundle/base/cordis.patch.yml` 前 14 行注释本身就是教材（已逐字核对）：
+`packages/bundle/base/cordis.patch.yml` 前 15 行注释本身就是教材（已逐字核对）：
 
 - patch 按 **row id 整块替换 `config`**，**不是 merge**；末次写入胜出；
 - 因此"随模式变化的行"不放在 base，而由各模式 bundle **重述完整配置**；
@@ -145,7 +145,7 @@ MVP 的 `stage3()` 把策略硬编码在函数里，想换运行形态只能加�
 | 可验证 | 需要跑遍分支 | 每个 profile 独立启动 |
 | 回滚 | 回滚代码 | 换回旧 patch |
 
-### 信任边界三件套（P0）
+### 信任边界三件套
 
 配置层解决「加载了什么」，不解决「这些行能做什么」。这一节接主线第 4、5 条：凭证引用、两正交旋钮、沙箱各自防的是哪一种越界，以及为什么它们不能互相替代。
 
@@ -192,11 +192,11 @@ flowchart LR
 
 ## dsh 源码精读
 
-组合语义与四层边界都要在文件里对上，否则「整块替换」「owns no execution policy」只是转述。这一节验证主线第 3 条的 `cordis.patch.yml` 前 14 行注释、第 2 条的 `PROFILE_TEMPLATES`、第 4、5 条的 `credentials.md` 与 `permission-presets.md`。它没证明的是「五层叠出来的结果一定安全」——patch 只保证加载顺序可预测，策略是否被洗掉仍要第 18 课的 guard 来挡。
+组合语义与四层边界都要在文件里对上，否则「整块替换」「owns no execution policy」只是转述。这一节验证主线第 3 条的 `cordis.patch.yml` 前 15 行注释、第 2 条的 `PROFILE_TEMPLATES`、第 4、5 条的 `credentials.md` 与 `permission-presets.md`。它没证明的是「五层叠出来的结果一定安全」——patch 只保证加载顺序可预测，策略是否被洗掉仍要第 18 课的 guard 来挡。
 
 | 锚点 | 读什么、为什么关键 |
 |---|---|
-| `packages/bundle/base/cordis.patch.yml` | 前 14 行注释：整块替换、末次胜出、行序无语义。这是配置语义的权威说明 |
+| `packages/bundle/base/cordis.patch.yml` | 前 15 行注释：整块替换、末次胜出、行序无语义。这是配置语义的权威说明 |
 | `packages/util/official-bundles/src/bundles.ts` | `PROFILE_TEMPLATES` 五种出厂模板。对照 `sdk-minimal` 的例外 |
 | `docs/subsystems/credentials.md` | `CredentialRef` / `ResolvedCredential` / `describe`。三条纪律的出处 |
 | `docs/subsystems/permission-presets.md` | preset 表、两正交旋钮、`registerAuto(admit)` |
@@ -310,6 +310,6 @@ patch 按 row id 整块替换该行的 `config`，不做 merge，末次写入胜
 ## 缺陷闭环与下一课
 
 - **P9 → MVP 证据 → 本课修法**：`stage3()` 的运行形态靠函数参数与 `if`，配置散落。bundle/profile/patch 五层叠加 + `--dump-config` 让"哪个配置生效"可观测；行序不承载语义（第 15 课 inject 门控的直接推论）。
-- **D8 / P8 / P0 安全 → MVP 证据 → 本课修法**：`--stage 3` 中 `deny` 被洗掉、越权写入成功。本课的凭证引用、两正交旋钮、沙箱隔离与第 18 课的单调 `guard()` 共同构成边界：**策略不可被洗掉（18）+ 配置不能被误配放宽（23）+ 执行世界与宿主分离（23）+ 密钥不进上下文（23）**。
+- **D8 / P8 / 安全边界 → MVP 证据 → 本课修法**：`--stage 3` 中 `deny` 被洗掉、越权写入成功。本课的凭证引用、两正交旋钮、沙箱隔离与第 18 课的单调 `guard()` 共同构成边界：**策略不可被洗掉（18）+ 配置不能被误配放宽（23）+ 执行世界与宿主分离（23）+ 密钥不进上下文（23）**。
 
 下一课收束全书：[第 24 课 · 不变量前移、评测与回归](/ai/harness/24-invariants-and-regression)。三条不变量由谁保证、改完怎么证明没改坏东西，以及结业项目怎么交付。

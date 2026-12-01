@@ -17,18 +17,14 @@ hero:
       link: https://github.com/cheekahao/learning
 
 features:
-  - title: JavaScript 核心技术
-    details: ES6+新特性、TypeScript类型系统、JavaScript高级编程技巧
-  - title: 现代前端框架
-    details: Vue3、React等主流框架的深入解析与最佳实践
-  - title: 前端工程化
-    details: Webpack、Vite、Rollup等构建工具的配置与优化
-  - title: 算法与数据结构
-    details: LeetCode题解、算法思想、数据结构设计与应用
-  - title: 实时音视频
-    details: WebRTC原理、SFU架构、互动课堂实战与弱网排障
-  - title: 计算机科学基础
-    details: 编译原理、DSL设计、编程范式等计算机科学核心知识
-  - title: AI与前沿技术
-    details: 机器学习、MCP协议、低代码平台等前沿技术探索
+  - title: 软件 · 前端
+    details: JavaScript 与 TypeScript、Vue3/React、工程化、性能与 CSS、WebGL 与低代码
+  - title: 软件 · 后端
+    details: Node.js 运行时机制、响应式编程与背压、流控与溢出策略
+  - title: 软件 · 客户端
+    details: Electron 桌面端工程与性能、WebRTC 实时音视频与互动课堂
+  - title: 计算机科学
+    details: 编译原理、数据结构与算法、设计模式与函数式编程、网络与 HTTP、软件架构
+  - title: 人工智能
+    details: Agent 设计模式、Agent Harness 原理、MCP、RAG 与知识工程、幻觉检测
 ---

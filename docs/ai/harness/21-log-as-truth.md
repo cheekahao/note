@@ -1,6 +1,6 @@
 # 21 · 日志即真相：投影、`surfaceOp` 与格式迁移
 
-> **一句话结论**：压缩的正确语义是"改 surface，不删日志"——日志只追加，任何视图（送模历史、UI、审计、fork）都是它的投影。
+> **一句话结论**：压缩的正确语义是"改 surface，不删日志"——日志只追加，送模历史与 UI 都是它的投影，审计则直接读日志本身。
 >
 > **对照缺陷：P6（压缩即删除）、P7（消息数组即状态）**
 >
@@ -125,7 +125,7 @@ compaction/end          （释放锁）
 
 于是同一个日志产生两种视图：日志完整保留（可审计、可回放、可撤销策略），而 `deriveMessages()` 投影时旧节点被遮蔽，模型看到 checkpoint。**遮蔽不是删除**，这是全部要点。
 
-只有 **5 类 surface 事件**带 `surfaceOp`；`replace{startSeq, endSeq}` 是压缩用的那一种。范围化表达让"遮蔽"成为可计算、可验证的声明，而不是"哪几条被删了我也不记得"。
+surface 事件一共只有 **5 类**（`system/message`、`developer/message`、`user/message`、`assistant/message`、`tool/result`），**每一类都必须带 `surfaceOp`**；log-only 事件则禁止带。`surfaceOp` 的两种取值是 `'append'` 与 `{ op: 'replace', startSeq, endSeq }`——绝大多数事件是 `append`，`replace` 专为压缩而存在。范围化表达让"遮蔽"成为可计算、可验证的声明，而不是"哪几条被删了我也不记得"。
 
 ### 摘要本身是提示词工程
 
@@ -180,7 +180,7 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 迁移链解决了格式演进，却带出一个措辞问题：到底什么必须进日志。这一节修正「模型可见即可重建」的绝对化表述，给出 skills 与 `dsh_*` 两个已验证例外，也是本课对第 20 课 durable 块归属的收尾。
 
-上一轮评审指出过一个绝对化表述，本课要修正："模型可见即可重建"约束的是**送模内容**，不是所有元数据。两个已验证的合法例外：
+这里要修正一个常见的绝对化表述："模型可见即可重建"约束的是**送模内容**，不是所有元数据。两个已验证的合法例外：
 
 1. `docs/subsystems/skills.md` 明确 *Skills are optional instructions, not session events*——渐进式披露加载的是可选指令，不作为会话事实入日志；
 2. `docs/deepseek-llm-api-wire-extensions.md` 的 `dsh_*` 字段在 `messages` 之外传递，**不占 model-input tokens**。
@@ -189,22 +189,22 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 ## dsh 源码精读
 
-这一节验证主线第 3、4、5 条：`region.ts:507` 的 `surfaceOp: replace` 写入点证明压缩改的是 surface，`summarizer.ts:35` 的 `COMPACTION_INSTRUCTION` 证明摘要是指令工程，`packages/session/session-format-v0-to-v1/` 证明迁移按相邻单步走。它没证明的是「遮蔽区间永远不重叠」——并发压缩的互踩只能靠 `compaction/start` 的持久锁在运行时挡住，静态读代码看不出来。
+这一节验证主线第 3、4、5 条：`region.ts:513` 的 `surfaceOp: replace` 写入点证明压缩改的是 surface，`summarizer.ts:35` 的 `COMPACTION_INSTRUCTION` 证明摘要是指令工程，`packages/session/session-format-v0-to-v1/` 证明迁移按相邻单步走。它没证明的是「遮蔽区间永远不重叠」——并发压缩的互踩只能靠 `compaction/start` 的持久锁在运行时挡住，静态读代码看不出来。
 
 | 锚点 | 读什么、为什么关键 |
 |---|---|
-| `packages/core/session/src/index.ts:1079` | `deriveMessages()` 投影入口。看它如何按 surface 有序 seq 遍历、如何处理增量缓存 |
+| `packages/core/session/src/index.ts:778` | `deriveMessages()` 投影入口。看它如何按 surface 有序 seq 遍历、如何处理增量缓存 |
 | `packages/core/session/src/surface.ts` | surface 与 `surfaceOp` 语义。这是"改 surface 而非删日志"的类型定义处 |
 | `packages/core/session/src/types.ts:90` | `SESSION_FORMAT_VERSION`。格式契约的单一来源 |
-| `packages/compaction/compaction-basic/src/region.ts:507` | `surfaceOp: replace` 的写入点。压缩真正"落地"的那一行 |
+| `packages/compaction/compaction-basic/src/region.ts:513` | `surfaceOp: replace` 的写入点。压缩真正"落地"的那一行 |
 | `packages/compaction/compaction-basic/src/summarizer.ts:35` | `COMPACTION_INSTRUCTION` 与前缀亲和设计。八节结构与"放最后"都在这里 |
-| `packages/compaction/compaction-basic/src/index.ts:162` | 压缩服务与触发（pressure / context-overflow）。回答"什么时候压" |
+| `packages/compaction/compaction-basic/src/index.ts:162` | `_registerAutomaticCompaction()`：注册 pressure / 模型切换 / overflow 三种触发。回答"什么时候压" |
 | `packages/session/session-format-v0-to-v1/` | 相邻单步迁移链的第一环。看一个迁移包的最小形状 |
 | `docs/session-format-status.md` | 当前写入格式与历史版本状态 |
 
 `docs/architecture.md` 段落还写明：`assistant/message` 内嵌紧凑 timed stream，`assistant/attempt` 保留失败/重试/取消/流错尝试但不加模型历史，fork / resume / transcripts / telemetry / persistence 全部从这些 durable settlements 派生——第 09、11 课手写时漏掉的东西一次补齐。
 
-读源码时的建议顺序：先 `surface.ts` 建立类型直觉，再 `region.ts:507` 看写入，最后 `index.ts:1079` 看读取。写入与读取分开读，才能体会"同一份日志、两种视图"。
+读源码时的建议顺序：先 `surface.ts` 建立类型直觉，再 `region.ts:513` 看写入，最后 `index.ts:778` 看读取。写入与读取分开读，才能体会"同一份日志、两种视图"。
 
 ## 权衡与失效模式
 

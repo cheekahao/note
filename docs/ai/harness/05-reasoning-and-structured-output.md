@@ -2,7 +2,7 @@
 
 > **一句话结论**：「请只输出 JSON」是请求，「解码时屏蔽非法 token」是保证；两者相差一整个执行层，失败处理也完全不同。
 > **定位**：Part I · Prompt × Loop（可校验域）
-> **关联缺陷**：P6 的前奏——校验失败不回填、无重试纪律 → Part II 第 18 / 24 课
+> **关联缺陷**：D7 的前奏——校验失败后不回填配对消息，日志与请求从此对不上 → Part II 第 18 / 20 课
 > **前置**：[第 04 课 · 提示词的信息架构](/ai/harness/04-prompt-architecture) ｜ **下一课**：[第 06 课 · 上下文的经济学与 Token 计量](/ai/harness/06-context-economics)
 
 ## 本课要回答的问题
@@ -61,9 +61,7 @@ Chain-of-Thought 的本质**不是让模型变聪明**，而是把中间计算**
 
 CoT 只解释了推理链自身，没解释它如何与第 03 课的观察交替。本节补上这个耦合点：同一个模板，写进提示是引导，写进 `while` 就是控制流。
 
-ReAct 把 CoT 与工具反馈耦合（[第 03 课](/ai/harness/03-react-and-termination)已实现）。注意它同时是 **Prompt 模式**与 **Loop 模式**——这是全课第一个明确的跨层机制。
-
-同一个 `Thought → Action → Observation` 模板，写在提示里是引导，写进 `while` 就是控制流。这种双重身份意味着：改提示里的 ReAct 模板，可能同时改变循环的行为节奏；改循环，也可能让提示里的模板失效。
+ReAct 把 CoT 与工具反馈耦合。[第 03 课](/ai/harness/03-react-and-termination)已经把它当控制流实现过一遍，这里只看它的另一面：**同一个模板，写进提示是引导，写进 `while` 就是控制流**。这种双重身份意味着改提示里的 ReAct 模板可能同时改变循环的行为节奏，改循环也可能让提示里的模板失效——它因此是全系列第一个必须被拆成「提示侧」与「循环侧」两条线管理的模式。
 
 ### 自我校验类模式：前提是存在便宜的验证信号
 
@@ -115,18 +113,9 @@ const err = validate(call);
 if (err) { events.push(`step${steps}: schema 拒绝 → ${err}`); continue; }
 ```
 
-这是**宿主侧的软约束后检**：模型照样能产出非法调用，只是执行前被挡。真正模拟硬约束的做法，是在解码层屏蔽非法 token —— 在脚本化模型里可以用「候选过滤」近似：
+这是**宿主侧的软约束后检**：模型照样能产出非法调用，只是执行前被挡。硬约束没法在 MVP 里演示，因为脚本化模型没有 logits——它只能吐预设答案，不存在「采样时被剪掉的路径」。要看见硬约束的**结果**（非法候选根本不出现），得在候选过滤这一层做近似，这属于动手实验的内容，不是 MVP 的能力。
 
-```js
-// 教学近似：不是真的 logits 屏蔽，而是把「不可表达」变成「采样不到」
-function constrainedSample(candidates, allowed) {
-  return candidates.filter(c => allowed.has(c.name));
-}
-```
-
-这段近似代码只保留了硬约束的**结果**（非法候选不会出现），没有实现它的**机制**（逐 token 的 logits 屏蔽）。作为教学替身足够，但别把它当成生产方案：真实 grammar 约束要处理部分匹配、转义、嵌套结构，且不同供应商支持度不同。
-
-**关键缺口**：`continue` 之后没有任何 `role:'tool'` 消息回填，下一次请求里 assistant 带着一个悬空 tool call。这违反 API 约束，也让日志无法重建「这次请求到底问了什么」（[第 11 课](/ai/harness/11-streaming-and-cancellation) P6 的前奏）。
+**关键缺口**：`continue` 之后没有任何 `role:'tool'` 消息回填，下一次请求里 assistant 带着一个悬空 tool call。这违反 API 约束，也让日志无法重建「这次请求到底问了什么」（[第 11 课](/ai/harness/11-streaming-and-cancellation)会把这类悬空结果升级成一等公民 `TOOL_OUTCOME_UNKNOWN`）。
 
 换句话说，MVP 只完成了「拒绝」，没有完成「拒绝之后世界如何继续」。一个健壮的实现至少要把错误变成一条配对消息、给重试计数、并在到顶时升级。
 
@@ -136,7 +125,7 @@ function constrainedSample(candidates, allowed) {
 
 - **软约束的优点**：不依赖供应商能力，任意模型可用；错误消息可以喂回模型让它自纠。
 - **软约束的代价**：需要容错解析、错误分类、重试上限；否则一次语法错误可能触发重试风暴（[第 10 课](/ai/harness/10-reliability-and-trust)）。
-- **硬约束的代价**：grammar 会与模型自身的推理格式打架，且不同供应商支持度不一；适配层要处理（Part II 第 20 课）。
+- **硬约束的代价**：grammar 会与模型自身的推理格式打架（例如要求先写思考再输出 JSON 时，约束可能在思考阶段就生效），且不同供应商支持度不一；适配层要处理（Part II 第 20 课）。
 - **faithfulness**：CoT 文本不必是模型真实「依据」，不能把它当审计证据。
 
 | 症状 | 归因 |
@@ -183,6 +172,24 @@ console.log('消息是否成对:', messages.filter(m=>m.role==='tool').length,
 ```
 
 运行后会看到工具消息数为 1，重试序列依次返回 `retry`、`retry`、`escalate`、`escalate`。第四个值是关键：上限不是「第三次就成功」，而是「第三次之后不再盲目重试，改为升级并输出诊断」。
+
+**硬约束的可观察差异**：软约束下非法工具名会出现在模型输出里，由 `validate()` 拒绝；硬约束下它根本不会出现在候选集中。可以用候选过滤近似后者的**结果**：
+
+```js
+const TOOL_NAMES = new Set(['list_files', 'read_file', 'write_file']);
+const rawCandidates = ['list_files', 'rm_rf', 'write_file', 'outside_sandbox'];
+const sampleable = rawCandidates.filter((n) => TOOL_NAMES.has(n));
+
+console.log('原始候选:', rawCandidates.length, '可采样:', sampleable.length, sampleable);
+```
+
+预期输出：
+
+```text
+原始候选: 4 可采样: 2 [ 'list_files', 'write_file' ]
+```
+
+注意这只复现了硬约束的**结果**（非法候选采样不到），没有复现它的**机制**（逐 token 的 logits 屏蔽）。真实 grammar 约束要处理部分匹配、转义、嵌套结构，供应商支持度也不同——把它当生产方案是错的，但用它区分「请求」与「保证」是够的。
 
 ## 常见误区
 

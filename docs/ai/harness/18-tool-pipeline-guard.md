@@ -16,8 +16,10 @@
 
 MVP `stage3()` 里有两个 handler：
 
-- `readOnlyGuard`：看到写操作就 `deny`；
-- `autoApprove`：看到任何调用就 `allow`。
+- `readOnlyGuard`：无条件返回 `deny`（模拟「只读模式」）；
+- `autoApprove`：无条件返回 `allow`。
+
+（这是个刻意简化的标本：两个 handler 都不看调用内容，所以它演示的是**合并语义**，不是策略判定的正确性。真实规则要读 `exec` 参数，那部分在第 10 课。）
 
 数组顺序是 `[readOnlyGuard, autoApprove]` 时，第二个把第一个的结论洗掉了，最终决策是 `allow`，`report.txt` 被成功写入。第 10 课的练习用 10 种随机顺序验收过这件事：**只要有一种顺序能让 deny 失效，安全边界就不成立**。
 
@@ -32,7 +34,7 @@ MVP `stage3()` 里有两个 handler：
 1. **因为**第 17 课把策略挂成 `tools/pre-execute` 监听器，这条链的语义是「后者可改写前者」，**所以** `readOnlyGuard` 的 `deny` 被 `autoApprove` 的 `allow` 洗掉，`--stage 3` 的最终决策=allow、`report.txt` 存在=true（P8）。
 2. **但**把安全寄托在「把 `readOnlyGuard` 放最后」上不可接受：插件市场里加载顺序由别人决定，第 10 课的 10 种随机顺序验收说明「只要一种顺序能让 deny 失效，边界就不成立」。
 3. **因此**需要一条语义不同的通道：`guard()` 注册的不是「一个检查」而是「一个单调拒绝」，取第一个 denial，多个 guard 的合并是逻辑或——加一个只会更严，结果与加载顺序无关，安全证明从「枚举插件组合」降为「证明每个 guard 自身正确」。
-4. **而**位置与语义同等重要：`guard()` 必须在 `pre-execute` 与审批之后（参数改写与 `allowed-once` 都已确定）、dispatch 之前（副作用尚未发生），**所以** `packages/core/tools/src/index.ts:380-392` 的两段注释分别写 `after extensible pre-execute policy` 与 `after pre-execute policy and approval resolve`。
+4. **而**位置与语义同等重要：`guard()` 必须在 `pre-execute` 与审批之后（参数改写与 `allowed-once` 都已确定）、dispatch 之前（副作用尚未发生），**所以** `packages/core/tools/src/index.ts:380-398` 的两段 JSDoc 分别写 `after extensible pre-execute policy`（`guard()`）与 `after pre-execute policy and approval resolve`（`checkGuards()`）。
 5. **因此**管线一并收口三件事：策略能挂、硬线不可协商、错误也有结算——`ask` 缺审批时收敛到 `APPROVAL_UNAVAILABLE`，拒绝、取消、异常都要产生配对的 `tool/result`，否则下一次请求就是非法消息序列（第 11 课的 `TOOL_OUTCOME_UNKNOWN` 在这里被兜住）。
 
 本课交付物：四段管线（准入 → 审批 → 硬闸 → 执行与结算）、`guard()` 的单调语义与固定位置、`ask` 的 fail-closed 规则，以及「拒绝、取消、异常都必须回填配对 `tool/result`」的结算纪律。
@@ -81,9 +83,11 @@ flowchart TB
     O["tools/post-execute（waterfall）<br/>可替换 / 拦截结果"]
     F["finalizeContent / PTC<br/>结果定形、溢出"]
     EM["tools/result（emit）<br/>观察 deep-frozen 结果"]
-    L["tool/result 事件 → 回填 Context<br/>Loop 决定下一步"]
+    L["tool/result → 回填 Context<br/>Loop 决定下一步"]
     R --> P --> A --> G --> E --> O --> F --> EM --> L
 ```
+
+读这张图时注意一个命名陷阱：`tools/result` 与 `tool/result` 只差一个字母，但属于两个命名空间。前者是 Cordis 侧的**工具管线事件**（服务 `ctx.tools` 派发，观察执行结果）；后者是 **session 的 surface 事件**（写入会话日志，驱动送模表面）。它们不在同一条链上，把两者画成因果相连会误导你对「谁决定下一步」的理解。
 
 把它读成「四段」：**准入**（`tools.resolve()` → `pre-execute`，可协商）、**审批**（一次性的外部确认）、**硬闸**（`guard()`，单调不可覆盖）、**执行与结算**（`execute` → `post-execute` → 定形 → `result`，可协商加观察）。
 

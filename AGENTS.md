@@ -58,7 +58,7 @@ npm run publish    # 构建并推送到 gh-pages（deploy.sh）
 | `docs/cs/`、`docs/architecture/` | 编译原理等 CS 基础、软件架构 |
 | `docs/ai/` | Agent 设计模式、Agent Harness 原理、机器学习、MCP、AI 编码 |
 
-顶栏分组为「前端」「计算机科学」「拥抱AI」，定义在 `docs/_meta.json`；新增一级分类时同时更新顶栏和首页 `features`。
+顶栏按维度分组：「软件（前端 / 后端 / 客户端）」「计算机科学」「人工智能」，定义在 `docs/_meta.json`，支持「顶栏 → 分组 → 页面」两级下拉；新增分类时同时更新顶栏和首页 `features`。
 
 ## 写作约定
 

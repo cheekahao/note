@@ -50,7 +50,7 @@
 
 座位直觉只说明了有前后之分，没说明哪种内容该坐哪一排。本节用一张对照表把每个角色「该承载」与「不该承载」分开，后者才是这条边界真正的用法。
 
-常见层次是 system / developer（策略与身份）、user（任务）、assistant（历史输出）、tool（外部结果）。模型对越靠前、越明确、越一致的指令通常赋予更高权重，但这是训练塑形出的倾向，**不是访问控制的替代品**——凡是需要保证的边界，必须交给 Harness 的权限与校验（[第 10 课](/ai/harness/10-reliability-and-trust)会用一次越权写入证明这一点）。
+常见层次是 system / developer（策略与身份）、user（任务）、assistant（历史输出）、tool（外部结果）。`developer` 是 OpenAI 系接口的专有层级，多数供应商只有 system，做跨模型移植时要把它并回 system。模型对越靠前、越明确、越一致的指令通常赋予更高权重，但这是训练塑形出的倾向，**不是访问控制的替代品**——凡是需要保证的边界，必须交给 Harness 的权限与校验（[第 10 课](/ai/harness/10-reliability-and-trust)会用一次越权写入证明这一点）。
 
 | 角色 | 承载什么 | 不应承载什么 |
 |---|---|---|
@@ -169,22 +169,33 @@ sed -n '88,98p' harness-mvp.mjs
 grep -n 'renderSystem' harness-mvp.mjs      # 看它被调了多少次、每次结果是否相同
 ```
 
-**你会看到什么**：`sed` 段只有十行，却包含整个提示系统的全部实现；`grep` 会列出每一处调用点，你会看到它被循环反复调用。若 `extra` 在循环里被追加，那么每次结果都可能不同——这正是前缀不稳定的来源。
+**你会看到什么**：`sed` 段只有十行，却包含整个提示系统的全部实现；`grep` 会列出每一处调用点，你能看到它在循环里被反复调用。注意 `renderSystem()` 的形参 `extra = []` 在 MVP 里从未被传入动态值——所以每次渲染结果完全相同。这不是好事，而是问题：真实的动态事实（时间、工作区状态、审批结果）此刻**无处安放**，只能硬塞进同一块字符串，一旦塞进去就会击穿整段前缀。
 
-**手写补全练习**：做一个静态/动态分段对照，量化「把动态事实放前面」会破坏多少前缀。
+**手写补全练习**：把同一组内容按三种排布装配，量化「动态事实放在哪里」对公共前缀的影响。
 
 ```js
-const STATIC = '你是一个研究助手。\n工具政策：只读优先。\n输出格式：直接给结论。';
-const dynamic = (t) => `当前时间: ${t}`;
-const a = [STATIC, dynamic('09:00')].join('\n');
-const b = [STATIC, dynamic('09:01')].join('\n');
-const c = [dynamic('09:00'), STATIC].join('\n');
-const commonPrefix = (x, y) => { let i=0; while (i<x.length && x[i]===y[i]) i++; return i; };
-console.log('静态在前，共同前缀:', commonPrefix(a,b), '/', a.length);
-console.log('动态在前，共同前缀:', commonPrefix(c,b), '/', c.length);
+const HEAD = '你是一个研究助手。\n工具政策：只读优先。';
+const TAIL = '输出格式：直接给结论。';
+const now  = (t) => `当前时间: ${t}`;
+const staticFirst   = (t) => [HEAD, TAIL, now(t)].join('\n');
+const dynamicMiddle = (t) => [HEAD, now(t), TAIL].join('\n');
+const dynamicFirst  = (t) => [now(t), HEAD, TAIL].join('\n');
+const commonPrefix = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; return i; };
+
+for (const [name, f] of [['静态在前', staticFirst], ['动态在中间', dynamicMiddle], ['动态在最前', dynamicFirst]]) {
+  console.log(name, '→ 共同前缀', commonPrefix(f('09:00'), f('09:01')), '/', f('09:00').length);
+}
 ```
 
-数字会告诉你：动态内容放前缀中间，几乎整段缓存失效。第一行输出的公共前缀接近 `a.length`，第二行只剩时间字符串那几位的长度。这个差值就是每步白付的 token。
+实跑输出（三个数会随文案长度变化，比值不变）：
+
+```text
+静态在前 → 共同前缀 43 / 44
+动态在中间 → 共同前缀 31 / 44
+动态在最前 → 共同前缀 10 / 44
+```
+
+读法：静态在前时，44 个字符里 43 个可复用；动态插到中间，前缀断在时间戳开始处，只剩 31 个；动态放到最前，只有「当前时间: 0」这 10 个字符相同。**同一个时间戳，三种排布让每步白付的 token 从 1 个变成 13 个再变成 34 个**——这就是「顺序是工程约束」的可量化含义。
 
 ## 常见误区
 

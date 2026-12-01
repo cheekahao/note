@@ -2,7 +2,7 @@
 
 > **一句话结论**：模型只负责产出 `{ name, arguments }` 这一结构化意图；校验、授权、执行、回填全部是宿主的事。
 > **定位**：Part I · Prompt × Harness 的边界
-> **关联缺陷**：D8 的前置——校验只到类型，无权限、无作用域、无信任标记 → Part II 第 18 / 23 课
+> **关联缺陷**：P5 的前置——校验只到类型，无权限、无作用域、无信任标记 → Part II 第 18 / 19 / 23 课
 > **前置**：[第 01 课 · 从概率模型到行动者](/ai/harness/01-from-model-to-actor) ｜ **下一课**：[第 03 课 · ReAct 与终止判据](/ai/harness/03-react-and-termination)
 
 ## 本课要回答的问题
@@ -18,7 +18,7 @@
 1. **因为**第 01 课把 `complete()` 的产物钉死为 `text` 与 `toolCalls` 两种「关于动作的描述」，**所以**这里的 `toolCalls` 只是一组 `{ name, arguments }`：它没有执行通道，也不携带任何权限或作用域。
 2. **但**概率输出会编造工具名、漏必填参数、把 `path` 填成 `../../etc/passwd`，**所以**必须有一份 schema 同时当两种用途——对模型限定可表达的动作空间，对运行时充当 `validate()` 的校验依据（`mvp/harness-mvp.mjs:63-77`）。
 3. **因此**三阶段被切出来：① 模型产意图 ② 宿主 `validate()` → 权限判定 → `runTool()` ③ 结果作 `role:'tool'` 消息回填。模型只占第 ① 段，后两段全在运行时。
-4. **但** `validate()` 只回答「工具名认不认识、必填参数在不在、类型对不对」，**所以**形状合法不等于语义安全：「参数全是合法字符串、路径却越权」这一格原样留给第 10 课的 D8。
+4. **但** `validate()` 只回答「工具名认不认识、必填参数在不在、类型对不对」，**所以**形状合法不等于语义安全：「参数全是合法字符串、路径却越权」这一格原样留给第 10 课的权限层——那里会看到它如何被 D8 洗掉。
 5. **又因为** `runTool()` 用 `switch (call.name)` 直接调本地 `vfs`（`mvp/harness-mvp.mjs` 里紧随 schema 的那个函数），**所以**执行世界与工具实现焊死——换远程沙箱要改函数本体，这就是 P5 的形状。
 
 本课交付物：schema + `validate()` + `runTool()` 的三阶段分工，以及一条可复现的断言——第四种非法调用 `path: '../../etc/passwd'` 会打印 `ALLOW`。
@@ -184,8 +184,6 @@ node harness-mvp.mjs --stage 1 | head -20
 **手写补全练习**：把下面代码贴进 `scratch-02.mjs`，亲手让三种非法调用在 `validate()` 前被挡住，并观察「挡住之后没有回填消息」会造成什么。
 
 ```js
-import { readFileSync } from 'node:fs';
-// 直接复用 MVP 里的定义（教学时用最小副本即可）
 const TOOLS = [
   { name: 'read_file', parameters: { type: 'object',
       properties: { path: { type: 'string' } }, required: ['path'] } },

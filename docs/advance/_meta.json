@@ -1,0 +1,44 @@
+[
+    {
+        "type": "section-header",
+        "label": "编程范式"
+    },
+    {
+        "type": "file",
+        "name": "functional",
+        "label": "函数式编程"
+    },
+    {
+        "type": "file",
+        "name": "reactive-programming",
+        "label": "响应式编程"
+    },
+    {
+        "type": "section-header",
+        "label": "架构与设计"
+    },
+    {
+        "type": "file",
+        "name": "patterns",
+        "label": "设计模式"
+    },
+    {
+        "type": "file",
+        "name": "micro-frontends",
+        "label": "微前端"
+    },
+    {
+        "type": "section-header",
+        "label": "数据结构与算法"
+    },
+    {
+        "type": "file",
+        "name": "algorithm",
+        "label": "数据结构"
+    },
+    {
+        "type": "file",
+        "name": "leet-code",
+        "label": "算法"
+    }
+]

@@ -1,6 +1,6 @@
-# 16 · 注册是可逆 effect：LIFO disposer 与 HMR-safety
+# 16 · 注册是可逆 effect：精确 disposer 与 HMR-safety
 
-> **一句话结论**：每次注册都返回一个只撤销本次安装的 disposer，fiber 卸载时按 LIFO 逆序执行；精确、逆序、幂等、可等待四条性质合起来，才让「热重载后世界还是原来那个世界」成为结构保证。
+> **一句话结论**：每次注册都返回一个只撤销本次安装的 disposer；fiber 卸载时先等依赖它的 fiber 卸载完，再撤销自己的注册，而**同一个 effect 内**的清理按 LIFO 逆序执行。精确、逆序、幂等、可等待四条性质合起来，才让「热重载后世界还是原来那个世界」成为结构保证。
 >
 > **对照缺陷：P3（卸载后幽灵注册）**，附带回应 P2（模板字符串提示段无法卸载）。
 >
@@ -17,12 +17,11 @@
 MVP 的答案是一个笑话：
 
 ```js
-function uninstallNaive() {
-  // TODO
-}
+// mvp/harness-mvp.mjs:266 的原文就是这一行
+const uninstallNaive = () => { /* 传统做法：没有 disposer，什么都不做 */ };
 ```
 
-它什么都不做，于是出现了 Part I 最典型的一类 bug：**卸载后提示段仍是 2**。表面上「插件已经卸载」，实际上系统里还留着它的痕迹。原文把这种现象叫**幽灵注册**（P3）。
+它什么都不做，于是出现了 Part I 最典型的一类 bug：**卸载后提示段仍是 2**。表面上「插件已经卸载」，实际上系统里还留着它的痕迹。本课把这种现象叫**幽灵注册**（P3）。
 
 幽灵注册的麻烦在于它不会立刻报错。系统继续跑，只是：
 
@@ -37,7 +36,7 @@ function uninstallNaive() {
 
 1. **因为**第 15 课的 `inject` 只保证「依赖齐备才装」，不保证「装上的能拆」，**所以**不可逆注册在 MVP 里表现为单向写入：`uninstallNaive()` 函数体为空，`--stage 4` 的提示段 2 → 2、仍含 `EXTRA` 段=true（P3）。
 2. **因此**注册必须返回一个只撤销本次安装的句柄（disposer），而不是数组下标：`splice(index, 1)` 在别的插件增删之后会删错对象，位置不是稳定的身份。
-3. **而**后注册的 effect 可能依赖先注册的，**所以** fiber 卸载必须按 LIFO 逆序——`fiber.ts:440-468` 的 `disposables.splice(0).reverse()` 一行同时给出精确与逆序；**并且**当作用域拥有一整棵 fiber 时，一次卸载就等于整体回滚，隔离从此靠销毁而不靠自觉。
+3. **而**后注册的 effect 可能依赖先注册的，**所以**撤销顺序必须有保证。这里要区分两个层级：**同一个 effect 内部**注册的清理按 LIFO 逆序（`fiber.ts:455-465` 的 `disposables.splice(0).reverse()`）；**fiber 级别**则是并发撤销（`fiber.ts:742` 的 `Promise.all`），跨 fiber 的顺序安全由「先等依赖本服务的 fiber 卸载完」的循环保证。**并且**当作用域拥有一整棵 fiber 时，一次卸载就等于整体回滚，隔离从此靠销毁而不靠自觉。
 4. **但**精确与逆序还不够：热重载会连续执行 install → dispose → install，**因此**还需要幂等（`if (disposing) return disposalTask`）与可等待（`task.then(...)` 串行链），四条性质缺一条就有一种具体故障。
 5. **因此**验收不能只看「安装后有几个」，必须断言世界状态（`docs/testing.md` 的 `## Verify the world, not the self-report`）：装 → 卸 → 再装，第二步要回到安装前；而 `guard()` 虽然也走 effect，它的「可逆」不妨碍第 18 课的「单调」——两者说的不是同一件事。
 
@@ -50,11 +49,11 @@ function uninstallNaive() {
 | **fiber** | 注册的归属与回收单位，生命周期随所属作用域走；作用域销毁即整体回滚 | 让「作用域」有明确归属，隔离靠生命周期而不是靠每个插件记得清理 | 测试用例互相污染，子代理卸载后它的工具仍留在全局表里 |
 | **effect** | 一次注册的安装单元：内部可含多个 disposer，共享同一次卸载，卸载中拒绝新注册 | 把「卸载正确性」从人的约定变成结构 | 每次 install 叠加一份，热重载后提示段 2→3→4 |
 | **disposer** | 调用它只撤销「本次安装」的句柄函数，不是数组下标，也不是「已注册」的布尔值 | 注册的身份是句柄而不是位置，别人增删也删不错 | 用 `splice(index, 1)` 时索引被挪动，删掉别人的注册 |
-| **LIFO** | fiber 卸载时按注册的逆序执行 disposer | 后注册的可能依赖先注册的，逆序才能先拆上层再拆底座 | 先拆底座，监听器在拆除中访问已不存在的服务而抛异常 |
+| **LIFO** | 在**同一个 effect 内**按注册的逆序执行 disposer；跨 fiber 的顺序由「等依赖方先卸载」保证 | 后注册的可能依赖先注册的，逆序才能先拆上层再拆底座 | 先拆底座，监听器在拆除中访问已不存在的服务而抛异常 |
 | **HMR-safety** | 热重载 install → dispose → install 之后，世界状态与第一次一致的保证 | 让「装 → 卸 → 再装」成为可断言的验收路径，而不只看安装后数量 | 测试照样通过，第二次 install 后却有两份提示段、两个监听器 |
 
-- **依赖关系**：fiber 是回收的触发者，effect 是安装单位，disposer 是 effect 产出的句柄，LIFO 是回收顺序——四者是同一次安装的四个面。
-- **顺序**：先拿到 disposer（而不是下标），再由 fiber 卸载按 LIFO 跑完，HMR-safety 是这条链的验收方式。
+- **依赖关系**：fiber 是回收的触发者，effect 是安装单位，disposer 是 effect 产出的句柄，LIFO 是 effect 内的回收顺序——四者是同一次安装的四个面。
+- **顺序**：先拿到 disposer（而不是下标），再由 fiber 卸载按「依赖方先走、本 fiber 并发撤销」跑完，HMR-safety 是这条链的验收方式。
 - **承接**：第 15 课决定「什么时候装」，本课决定「怎么干净地拆」。
 
 ## 核心原理
@@ -76,26 +75,27 @@ function uninstallNaive() {
 
 ### 注册 = 安装 + 精确 disposer
 
-上一节确认卸载属于生命周期，本节给出它的形式：每次注册返回一个函数，只撤销本次安装；再看 fiber 为什么必须逆序执行（主线第 2、3 条）。
+上一节确认卸载属于生命周期，本节给出它的形式：每次注册返回一个函数，只撤销本次安装；再看 Cordis 为什么在两个不同层级上给出两种撤销顺序（主线第 2、3 条）。
 
-Cordis 的模型是：每次注册返回一个函数，调用它只撤销**本次安装**。插件卸载时，fiber 按 **LIFO 逆序**执行所有 disposer。
+Cordis 的模型是：每次注册返回一个函数，调用它只撤销**本次安装**。撤销顺序分两层：
+
+- **effect 内**：一个 `effect()` 回调里注册的多个清理，按 LIFO 逆序执行；
+- **fiber 间**：先等所有依赖本 fiber 服务的 fiber 卸载完，再并发撤销本 fiber 的全部 disposer。
 
 ```mermaid
 sequenceDiagram
+    participant A as effect A（先注册）
+    participant B as effect B（后注册）
     participant F as fiber
-    participant A as effect A（提示段）
-    participant B as effect B（监听器）
-    F->>A: install
-    A-->>F: disposer A
-    F->>B: install
-    B-->>F: disposer B
-    F->>B: dispose B（先拆后装的）
-    B-->>F: done
-    F->>A: dispose A（再拆先装的）
-    A-->>F: done
+    F->>A: 注册 → disposer A
+    F->>B: 注册 → disposer B
+    Note over F: 卸载时等依赖方先走完，再并发撤销
+    F->>A: dispose A
+    F->>B: dispose B
+    Note over A,B: A、B 之间是并发；若二者有先后依赖，必须写进同一个 effect
 ```
 
-顺序反过来会怎样？如果 A 是「服务」，B 是「依赖该服务的监听器」，先拆 A 就会让 B 在拆除过程中访问一个已经不存在的服务。LIFO 的直觉就是：**先拆上层，再拆底座**。
+顺序错了会怎样？如果 A 是「服务」，B 是「依赖该服务的监听器」，先拆 A 就会让 B 在拆除过程中访问一个已经不存在的服务。Cordis 用两道不同的机制防这件事：跨 fiber 靠依赖等待循环，fiber 内靠 LIFO——**它不承诺跨 fiber 的逆序**。所以 `cordis-primer.md` 的 Practical Rules 明说：「teardown 顺序有讲究的清理，放进同一个 effect」。这句话不是风格建议，而是这条边界的正确用法。
 
 ### 四个必要性质
 
@@ -104,14 +104,14 @@ sequenceDiagram
 | 性质 | 为什么 |
 |---|---|
 | 精确 | 只删自己加的那一段/那一个监听，不误删别人的 |
-| 逆序 | 后注册的可能依赖先注册的，逆序才不会在依赖还在时先拆底座 |
+| 逆序 | **同一个 effect 内**后注册的可能依赖先注册的，逆序才不会在依赖还在时先拆底座；跨 effect 的依赖关系必须显式声明 |
 | 幂等 | 重复 dispose 不能抛错或二次删除 |
 | 可等待 | 异步清理（关闭连接、flush）必须能被 await，否则卸载「完成」后资源还在 |
 
 这四条不是「最佳实践清单」，而是**缺一条就有具体故障**：
 
 - 缺精确 → 用 `splice(index, 1)` 时索引被别的插件增删挪动，删错对象；
-- 缺逆序 → 拆到一半依赖消失，清理逻辑抛异常；
+- 缺逆序 → 同一 effect 内拆到一半依赖消失，清理逻辑抛异常（跨 effect 的同类问题则表现为「先拆了服务、监听器还在跑」，得靠依赖声明或合并进同一个 effect 解决）；
 - 缺幂等 → 卸载被调用两次（热重载 + 显式卸载），第二次抛错或删掉新装的那份；
 - 缺可等待 → `await unload()` 返回后，异步 flush 还在跑，下一次 install 与它竞态。
 
@@ -180,11 +180,11 @@ effect(execute: () => Effect, label = 'anonymous'): any {
 - **`disposables` 数组**：每次 effect 内部可以产生多个 disposer（例如一个提示段加一个监听器），它们被收集在同一个数组里，共享同一次卸载。
 - **`splice(0).reverse()`**：先清空原数组再逆序，三重作用——取出后数组为空（防重复执行）、逆序（LIFO）、不边遍历边修改。这一行同时服务「精确」与「逆序」。
 - **`if (disposing) return disposalTask`**：已经进入清理流程就直接返回同一个 Promise。这是幂等的实现，也保证第二次调用能 await 到第一次的结果。
-- **`task.then(() => runDisposable(...))`**：前一个 disposer 返回 Promise 时，把后续串成链。清理是**串行**的，不是并发 `Promise.all`——因为后注册的可能依赖先注册的，并发会破坏顺序。
+- **`task.then(() => runDisposable(...))`**：前一个 disposer 返回 Promise 时，把后续串成链。**同一个 effect 内**的清理是**串行**的，不是并发 `Promise.all`——因为后注册的可能依赖先注册的，并发会破坏顺序。注意这条保证只覆盖 effect 内部；fiber 之间的撤销是并发的（`fiber.ts:742`），顺序靠「等依赖方先卸载」的循环。
 
 原文用三行注释标出了三性质，并补了一句：`assertActive()` 与 `UNLOADING` 检查保证「卸载过程中不再接受新注册」。这句话对应第四条性质的边界情形。
 
-### `packages/core/tools/src/index.ts:384`：effect 的真实消费者
+### `packages/core/tools/src/index.ts:385-387`：effect 的真实消费者
 
 ```ts
 guard(guard: ToolGuard): () => void {
@@ -238,8 +238,8 @@ effect 不是 Harness 专属，四层都有注册。本节把提示段、上下�
 ```bash
 cd /Users/cheeka/code/deepseek-harness
 sed -n '440,470p' vendor/cordis/src/fiber.ts
-sed -n '380,392p' packages/core/tools/src/index.ts
-sed -n '27,42p' docs/testing.md
+sed -n '380,395p' packages/core/tools/src/index.ts
+sed -n '1,12p'   docs/testing.md
 
 # 回看反面证据
 node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
@@ -262,7 +262,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 
 ## 本课小结
 
-1. 注册 = 安装 + 精确 disposer；卸载按 LIFO 逆序执行，先拆上层再拆底座（主线 2、3）。
+1. 注册 = 安装 + 精确 disposer；同一 effect 内按 LIFO 逆序撤销，先拆上层再拆底座（主线 2、3）。
 2. 四条性质缺一不可：精确、逆序、幂等、可等待，每条都对应一种具体故障（主线 4）。
 3. HMR-safety 的测试是「装 → 卸 → 再装」，断言世界状态而不是插件的自报告（主线 5）。
 4. 作用域让「卸载即整体回滚」，隔离不靠记得清理，而靠生命周期（主线 3）。
@@ -273,7 +273,7 @@ node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --
 | 性质 | 代码位置（`fiber.ts`） | 防住的故障 |
 |---|---|---|
 | 精确 | 每次 effect 独立的 `disposables` 数组 | 删错别人的注册 |
-| 逆序 | `splice(0).reverse()` | 先拆底座导致依赖缺失 |
+| 逆序 | `splice(0).reverse()`（effect 内） | 同一 effect 内先拆底座导致依赖缺失；跨 effect 需靠依赖声明 |
 | 幂等 | `if (disposing) return disposalTask` | 重复卸载抛错 |
 | 可等待 | `task.then(...)` 串行链 | 异步清理未完成就返回 |
 | 拒绝新注册 | `assertActive()` + `UNLOADING` | 卸载中注册留下永久幽灵 |
@@ -314,7 +314,7 @@ fiber 进入卸载流程后不会再执行第二轮清理，此时新注册的 e
 
 ## 缺陷闭环与下一课
 
-- **P3 → `effect()`**。MVP 证据：`--stage 4`「卸载前提示段=2，卸载后=2（期望回到 1）」「仍含 `EXTRA` 段=true」。本课修法：每次注册自带精确 disposer，fiber 卸载时 LIFO 逆序回滚；再加 HMR-safety 回归测试，把「靠人记得」变成「结构与 CI 保证」。还留下：导出契约的静态检查，交给 [第 24 课](/ai/harness/24-invariants-and-regression)。
+- **P3 → `effect()`**。MVP 证据：`--stage 4`「卸载前提示段=2，卸载后=2（期望回到 1）」「仍含 `EXTRA` 段=true」。本课修法：每次注册自带精确 disposer，同一 effect 内按 LIFO 逆序回滚、跨 fiber 由依赖等待保证顺序；再加 HMR-safety 回归测试，把「靠人记得」变成「结构与 CI 保证」。还留下：导出契约的静态检查，交给 [第 24 课](/ai/harness/24-invariants-and-regression)。
 - **P2 → 可逆注册是前提**。提示段之所以能「覆盖/卸载」，前提就是注册可逆；具体的提示段装配与 `assemble()` 在 [第 20 课](/ai/harness/20-prompt-sections-and-adapter) 展开。
 - **对第 15 课的呼应**：inject 让插件「等依赖齐了再装」，effect 让插件「装上去的都能拆」。两者合起来，插件生命周期才闭环。
 

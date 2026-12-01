@@ -53,13 +53,21 @@ MVP 的失败现象很直白：`--stage 4` 报告「硬编码本地 `vfs` 的真
 
 ### 先看没有服务仓库的世界
 
-主线第 1 条说耦合是「全部」而不是「大部分」，要确认这一点得先看缺席时依赖长什么样。本节把 MVP 的三个直接 import 拆成三条后果，它们就是后面所有设计要消灭的对象。
+主线第 1 条说耦合是「全部」而不是「大部分」，要确认这一点得先看缺席时依赖长什么样。这里要小心一个常见的叙述陷阱：**把「通常的写法」当成「dsh 的现状」**。
 
-没有服务仓库时，依赖关系是**编译期硬连线**：`tool-bash`、`tool-read`、`tool-write` 各自直接 `import` 本地 fs（`tool-bash` 还直接 `import` 本地 child_process）。后果有三个：
+通常的写法（也是最直觉的）是：拆成 `tool-bash`、`tool-read`、`tool-write` 三个模块，每个模块直接 `import` 本地 fs，`tool-bash` 再直接 `import` 本地 `child_process`。后果有三个：
 
 - **N×M 爆炸**：N 个工具 × M 个执行世界，改动点接近 N×M；
 - **测试只能 mock 模块**：mock 路径与真实 import 路径绑定，重构就断；
 - **作用域无法隔离**：全局只有一份 fs，subagent 想只读也做不到。
+
+**dsh 恰好不是这样写的**，这反而让证据更硬。`packages/shell/tool-bash/src/index.ts` 的文件头注释第一句就是：
+
+```text
+Model-facing Consumer of the `ctx.shell` capability seam.
+```
+
+它的 import 里没有 `node:child_process`，执行经由 `@deepseek-ai/dsh-shell`、`dsh-sandbox`、`dsh-subprocess` 这层服务；`packages/fs/tool-fs/src/read.ts` 对文件系统也只 `import type {} from '@deepseek-ai/dsh-fs'`（服务契约的类型），不做本地 IO。换句话说，这个仓库已经把「工具」与「执行世界」拆开了——本课要讲的是它靠什么拆开的。
 
 ### 服务以稳定 key 挂载
 

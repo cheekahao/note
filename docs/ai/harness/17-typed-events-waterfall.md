@@ -104,11 +104,13 @@ declare module '@deepseek-ai/cordis' {
 
 | 模式 | 语义 | 适用 |
 |---|---|---|
-| `emit` | 广播，无返回 | 遥测、UI 观察、审计 |
+| `emit` | 广播，不 await，无返回值 | 遥测、UI 观察、审计 |
 | `waterfall` | 链式委托，**必须 `next()` 才继续** | 策略叠加、改写、准入 |
-| `parallel` | 并发收集结果 | 多提供者投票、批量检查 |
-| `serial` | 顺序累积 | 有状态折叠 |
+| `parallel` | 并发扇出，**await 所有监听器但没有返回值** | 多提供者同时观察、批量副作用 |
+| `serial` | 顺序执行，有返回值 | 有状态折叠 |
 | `bail` | 首个非 undefined 结果短路 | 查找第一个能处理的 handler |
+
+注意 `parallel` 的常见误读：它并发但**不收集返回值**。想「多提供者投票」只能用 `serial` 累积，或让监听器写入共享对象——`parallel` 的设计意图是扇出，不是聚合。
 
 ### waterfall：策略叠加的主力
 
@@ -136,6 +138,8 @@ sequenceDiagram
 - 危险：如果本意是「观察一下再继续」却忘了 `next()`，工具不执行也不报错，行为静默丢失。
 
 `docs/cordis-primer.md` 专设 §Cordis Waterfall Semantics 讲这件事，原因就在这里：**它不是 API 细节，而是正确性边界**。
+
+顺带记一个容易被忽略的重排开关：`prepend: true`。它让某个监听器插到普通注册之前执行，只应在「必须最先看到事件」时使用——它是唯一能显式改变顺序的手段，也是把顺序语义重新引入系统的入口，用之前先问「我是不是又在依赖顺序了」。
 
 ### 为什么这回答 P1
 
@@ -169,11 +173,11 @@ P1 解决的是「挂在哪」，还没回答「挂上去的东西要不要进�
 
 ## dsh 源码精读
 
-声明合并与 `@mode waterfall` 要在真实代码里核一遍。本节读 `packages/core/tools/src/events.ts:1-40` 的三个 waterfall 事件，以及 `docs/cordis-primer.md` 的 `## Dispatch Modes` / `## Cordis Waterfall Semantics`。
+声明合并与 `@mode waterfall` 要在真实代码里核一遍。本节读 `packages/core/tools/src/events.ts:1-45` 的三个 waterfall 事件，以及 `docs/cordis-primer.md` 的 `## Dispatch Modes` / `## Cordis Waterfall Semantics`。
 
 这段声明验证主线第 3、4 条：`next: () => Promise<PreToolDecision>` 把「继续会得到什么」写进了类型，`@mode waterfall` 把语义写在定义旁；注释里三条纪律（`next()` 委托给 allow、缺审批时 `ask → denial`、异步门必须观察 `exec.signal`）说明默认行为藏在链的末端，只有走到那里才会 allow。它没证明什么：没证明结果与顺序无关——恰恰相反，waterfall 的结果依赖顺序，这正是下一课要堵的洞。
 
-### `packages/core/tools/src/events.ts:1-40`：真实声明合并的范本
+### `packages/core/tools/src/events.ts:1-45`：真实声明合并的范本
 
 ```ts
 declare module '@deepseek-ai/cordis' {
@@ -279,7 +283,7 @@ grep -rn "@mode waterfall" packages/core/ | head -20
 |---|---|---|---|
 | `emit` | 无 | 不适用 | 遥测、UI、审计 |
 | `waterfall` | 有 | 能（不调 `next()`） | 准入、改写、包裹 |
-| `parallel` | 收集 | 不能 | 投票、批量检查 |
+| `parallel` | 无（并发扇出） | 不能 | 批量观察、并行副作用 |
 | `serial` | 累积 | 不能 | 有状态折叠 |
 | `bail` | 单个 | 短路 | 查找首个处理者 |
 
@@ -289,7 +293,7 @@ grep -rn "@mode waterfall" packages/core/ | head -20
 
 <details><summary>参考答案</summary>
 
-`emit`：审计日志广播；`waterfall`：工具执行前的准入与结果改写；`parallel`：多个提供者对同一问题投票；`serial`：按顺序累积统计；`bail`：查找第一个能处理该请求的 handler。
+`emit`：审计日志广播；`waterfall`：工具执行前的准入与结果改写；`parallel`：多个观察者并行做副作用（注意它不返回值，投票要用 `serial` 或共享对象）；`serial`：按顺序累积统计；`bail`：查找第一个能处理该请求的 handler。
 
 </details>
 

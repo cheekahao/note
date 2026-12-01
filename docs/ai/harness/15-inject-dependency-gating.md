@@ -26,14 +26,16 @@ MVP 的答案写死在代码里：
 - A 依赖 B 的服务，但 B 排在 A 后面，运行时报 `undefined is not a function`；
 - 想让某条策略「只在审批服务存在时生效」，只能在主循环里写 `if (approvalInstalled)`。
 
-第 10 课还给出了更严重的证据：**数组顺序能直接击穿安全边界**。`readOnlyGuard` 排在 `autoApprove` 前面时 deny 生效，一旦有人调整顺序，deny 就被洗掉——这就是 P8，而它的根因是 P4：顺序承载了它不该承载的语义。
+第 10 课还给出了更严重的证据：**数组顺序能直接击穿安全边界**。`readOnlyGuard` 排在 `autoApprove` 前面时 deny 生效，一旦有人调整顺序，deny 就被洗掉——这是 P8。
+
+但这里必须切开一个容易混同的地方：**P8 与 P4 形状相似、根因不同**。P4 是「加载顺序无法从依赖推导」，P8 是「合并语义允许后者覆盖前者」。就算把加载顺序推得完全正确，一个 `deny` 后面跟一个 `allow` 仍然会被洗掉——所以 `inject` 修不了 P8，它只修 P4；P8 的答案是第 18 课的单调 `guard()`。
 
 所以本课的问题是：**多个插件互相依赖时，怎样让「谁先加载」不再由人决定？**
 
 ## 本课的逻辑主线
 
 1. **因为**第 14 课把执行世界变成了可替换的服务、插件数量从 3 个涨到十几个，**所以**「谁先加载」从没人关心的问题变成每次加插件都要回答的问题，而 MVP 的答案只有 `handlers` / `sections` 两个数组的下标。
-2. **但**数组下标承载的是位置而不是依赖：`readOnlyGuard` 排在 `autoApprove` 前面时 `deny` 生效，顺序一换 `deny` 就被洗成 `allow`（P8），说明顺序承载了它不该承载的语义，这正是 P4。
+2. **但**数组下标承载的是位置而不是依赖：`readOnlyGuard` 排在 `autoApprove` 前面时 `deny` 生效，顺序一换 `deny` 就被洗成 `allow`（P8）。这暴露了「顺序承载语义」，正是 P4；但要留意修 P4 并不能顺带修 P8——合并语义是另一件事。
 3. **因此**把「我需要哪些服务」写进插件（`static inject = ['systemPrompt']`），让框架把依赖不齐的插件留在 pending、齐备才激活，加载顺序就由依赖图的拓扑序推出，配置行序只影响人阅读。
 4. **而** pending 是正常状态而不是错误，**所以**它必须可诊断：插件缺依赖时静默不动，只有启动快照能回答「现在卡在谁身上」，这也是第 24 课 `startup-diagnostics.ts` 存在的理由。
 5. **但** inject 只保证「服务是否可用」，不保证「副作用是否已发生」——`ToolsService` 等到了 `systemPrompt`，并不等于 `readOnlyGuard` 的 `deny` 不会被后面的 `allow` 洗掉，这一半留给第 18 课的单调 `guard()`。
@@ -174,22 +176,34 @@ if (approvalInstalled) {
 
 ### `vendor/cordis/src/registry.ts`：门控的三个锚点
 
-原文给出的六行摘录（保留行号）：
+原文给出的摘录（保留行号）：
 
 | 行 | 内容 | 读什么、为什么关键 |
 |---|---|---|
-| 29 | `* On classes it contributes to the plugin's static \`inject\` map. On methods it ...` | 装饰器在类上写 static inject；在方法上则是「延迟调用直到依赖可用」 |
 | 71 | `export function resolve(inject: Inject \| null \| undefined, result: Dict = Object.create(null))` | 归一化入口：三种形态都收进一个普通 map |
 | 73 | `if (Array.isArray(inject)) { ... }` | 数组分支：每个名字映射为 `null`（只要存在性） |
 | 77 | `else if (Reflect.has(inject, symbols.checkProto)) { ... }` | 类继承分支：先递归父类，再合并自身 |
 | 169 | `* Shorthand for \`ctx.plugin({ inject, apply: callback })\`` | 说明 `ctx.inject()` 只是 `ctx.plugin` 的语法糖 |
 | 176 | `inject(deps: Inject, callback: Plugin.Function<void>): Fiber & PromiseLike<Fiber>` | 返回 `Fiber & PromiseLike<Fiber>`：门控对象本身可被等待 |
 
-**第 29 行**解释了一个容易混淆的点：`@Inject()` 在类上和在方法上的语义不同。类上是「整个插件需要这些服务」；方法上是「这个方法等到依赖齐备再被调用」。后者相当于把门控粒度降到方法级。
-
 **第 71–84 行**是单一事实源：无论你写数组、对象还是继承，最后都变成 `{ 服务名: 配置或 null }`。这就是为什么插件作者可以自由选择写法，而框架只有一条判断路径。
 
 **第 169、176 行**说明 `ctx.inject()` 不是新机制，而是 `ctx.plugin({ inject, apply })` 的简写；返回值既是 Fiber（可卸载），又是 PromiseLike（可等待激活）。一个返回值同时回答「什么时候好了」和「怎么撤销」，这是 Cordis 一贯的风格。
+
+### 一个真实的 `ctx.inject` 用例
+
+`packages/interaction/user-approval/src/index.ts:190` 就是本课开头那条痛点的真实答案——「想让某条策略只在审批服务存在时生效」：
+
+```ts
+await this.ctx.inject(['systemPrompt'], (scope: Context) => {
+  scope.systemPrompt.context({
+    name: 'approval:policy',
+    // …把当前的审批策略作为动态上下文挂进提示
+  })
+})
+```
+
+它做了三件事，正好对应本课的三条主线：依赖用**名字**声明而不是 `import`；依赖齐备才执行回调（不齐就停在 pending）；回调拿到的是限定作用域的 `scope`，卸载时随之撤销。注意这里没有 `@Inject()` 装饰器——仓库里的跨包插件基本都用这种回调形态，装饰器形态几乎没有消费者。读源码时以实际用法为准，不要以 JSDoc 里列出的所有可能性为准。
 
 ### `packages/core/tools/src/index.ts:100`：活的跨层依赖
 

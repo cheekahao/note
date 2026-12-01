@@ -18,11 +18,11 @@
 
 1. **因为**第 07 课已经把送模内容定义成 `assemble` 的输出，**所以**预算不足时的正确做法是换一种算法重算投影，而不是把历史数组真删掉一段；**但** MVP 的 `messages` 同时是状态和送模内容（`harness-mvp.mjs:192-206`），改投影就等于改事实，D6 就在这里成立。
 2. **因为** `log` 与 `surface` 必须分开，**所以**压缩的正确形态是「追加一条带 `covers: [1,2,3]` 的 `compaction/summary` 事件，`surface` 计算时跳过被遮蔽的 seq」，log 一个字节不删，第 1 步的请求才仍然可重建。
-3. **但**摘要由模型生成，最先丢的恰恰是无法从语义推断的精确路径、命令、错误串与用户纠正，**因此**摘要本身就是提示词工程：固定八节结构、不得提及「本次压缩」、遇旧 checkpoint 要合并，并作为最后一条 user message 追加以复用主请求前缀。
+3. **但**摘要由模型生成，最先丢的恰恰是无法从语义推断的精确路径、命令、错误串与用户纠正，**因此**摘要本身就是提示词工程：固定小节骨架、不得提及「本次压缩」、遇旧 checkpoint 要合并，并作为最后一条 user message 追加以复用主请求前缀。
 4. **而**压缩只覆盖「同一对话必须延续」这一种形态；跨里程碑要写 `NOTES.md` 这类窗口外笔记，可分解的探索要派给干净上下文的子代理，三者的适用边界互不替代。
 5. **因此**本课交付的不只是三种续命术，还有一组可断言的反面证据：`splice` 丢弃原消息、`JSON.stringify(after)` 覆盖写回、两个 `clone()` 冒充 fork，分别对应「不可重建」「不可审计」「不可合并」。
 
-本课交付物：surface/log 分离的压缩语义（五要件）+ 三种续命术的适用边界 + `scratch-08.mjs` 里带 `covers` 的投影实现。它交付的是「怎么压而不删」，log 自身的形状与落盘纪律不在本课范围内。
+本课交付物：surface/log 分离的压缩语义（五要件）+ 三种续命术的适用边界 + 一段带 `covers` 的投影实现（把代码块存成 `scratch-08.mjs` 即可运行）。它交付的是「怎么压而不删」，log 自身的形状与落盘纪律不在本课范围内。
 
 ## 概念澄清
 
@@ -78,7 +78,7 @@ flowchart TD
 
 1. **摘要作为显式事件**（带对被遮蔽内容的引用），日志不删任何东西；
 2. **投影时遮蔽**旧节点，模型看到 checkpoint；
-3. **摘要本身是提示词工程**：固定结构、保留精确路径/命令/错误串/用户纠正、不得提及「本次压缩」、遇旧 checkpoint 要合并；
+3. **摘要本身是提示词工程**：固定的小节骨架、保留精确路径/命令/错误串/用户纠正、不得提及「本次压缩」、遇旧 checkpoint 要合并（第 21 课给出 dsh 的具体骨架与指令原文）；
 4. **前缀亲和**：压缩指令作为最后一条 user message 追加，复用主请求前缀以命中 KV cache；
 5. **并发锁**：同一 session 不允许两个压缩同时改 surface。
 
@@ -91,7 +91,7 @@ flowchart TD
 
 这五条合起来说明：压缩看着是「省 token」，实际是一次**跨层的有状态转换**。
 
-### 带外字段的适用边界（提前埋的伏笔）
+### 不变量的适用边界：控制字段不算送模内容
 
 主线第 2 条里「可重建」的适用范围还需要划一刀：`dsh_*` 这类在 `messages` 之外传递的控制字段，就是那条刀口。
 
@@ -137,21 +137,36 @@ append({ type: 'user/message', text: '改用 JSON 输出' });
 
 // 压缩 = 追加一个「遮蔽」事件，而不是删除
 append({ type: 'compaction/summary', text: '前 3 步在统计 .ts 文件', covers: [1,2,3] });
+
 const surface = (l) => {
   const hidden = new Set();
-  for (const e of l) if (e.type === 'compaction/summary') e.covers.forEach(s => hidden.add(s));
-  return l.filter(e => !hidden.has(e.seq) && e.type !== 'compaction/summary');
+  const summaries = [];
+  for (const e of l) {
+    if (e.type !== 'compaction/summary') continue;
+    e.covers.forEach((s) => hidden.add(s));
+    summaries.push(e);
+  }
+  const kept = l.filter((e) => !hidden.has(e.seq) && e.type !== 'compaction/summary');
+  // 摘要不是「消失」：它替代被遮蔽区间出现在 surface 里
+  return [...summaries.map((s) => ({ type: s.type, text: s.text })), ...kept];
 };
-console.log('模型可见:', surface(log).map(e => e.text));
-console.log('历史可重建(压缩前):', log.filter(e => e.seq <= 3).map(e => e.text));
+console.log('模型可见:', surface(log).map((e) => e.text));
+console.log('历史可重建(压缩前):', log.filter((e) => e.seq <= 3).map((e) => e.text));
+```
+
+预期输出：
+
+```text
+模型可见: [ '前 3 步在统计 .ts 文件' ]
+历史可重建(压缩前): [ '统计 .ts 文件', 'src/a.ts\nsrc/b.ts\nREADME.md', '改用 JSON 输出' ]
 ```
 
 逐段解读：
 
 - `append` 只做一件事：给事件配上单调递增的 seq 并推入数组。**日志里没有「修改」这个操作**，这是全部可审计性的来源。
 - `covers: [1,2,3]` 是摘要事件的「指向」：它明确声明自己遮蔽了哪几步。没有这个字段，摘要就只是一段孤立的文本，无法回溯。
-- `surface` 是**纯函数**：扫描所有摘要事件收集被遮蔽的 seq，再过滤掉它们和摘要本身。它不修改 log，因此可以任意次调用、任意时刻调用。
-- 两行 `console.log` 是本课的验收核心：**模型可见变得很短，压缩前的历史仍然完整可读**。
+- `surface` 是**纯函数**：扫描所有摘要事件收集被遮蔽的 seq，再过滤掉它们，最后把摘要本身放回可见集合。它不修改 log，因此可以任意次调用、任意时刻调用。
+- 两行 `console.log` 是本课的验收核心：**模型可见只剩一条摘要，压缩前的三条历史仍然完整可读**。注意摘要不是「消失」，而是**替换**了被它遮蔽的区间——如果 surface 把摘要也过滤掉，模型会看到空上下文，那是另一个 bug。
 
 把两行输出与 `--stage 2` 的证据并排贴进笔记：这就是 P6 的全部内容。前者证明「可重建」，后者证明「不可重建」，同一张纸上的两个世界。
 
@@ -191,15 +206,6 @@ console.log('历史可重建(压缩前):', log.filter(e => e.seq <= 3).map(e => 
 | Harness | 日志与持久化是压缩能否可逆的前提 |
 
 **传导**：压缩策略看着是 Context 层的事，实际上同时改 Prompt 前缀、Loop 触发点、Harness 的数据模型。Part II 第 21 课会把它作为「跨层机制」的样板——一个看似局部的优化，牵动四层，这也是为什么第 12 课坚持「每条机制必须说明它修哪条 P、改哪一层」。
-
-```mermaid
-flowchart LR
-    C["Context：改可见集合"] --> P["Prompt：摘要措辞与位置"]
-    C --> L["Loop：触发与并发锁"]
-    C --> H["Harness：日志与可逆持久化"]
-    H -- "有日志" --> OK["可重建 / 可审计 / 可回放"]
-    H -- "覆盖写回" --> BAD["D6：不可重建"]
-```
 
 ## 动手实验
 

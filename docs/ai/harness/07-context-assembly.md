@@ -3,7 +3,7 @@
 > **一句话结论**：上下文不是「越攒越长的数组」，而是每一步用日志、环境、策略与预算重新算出来的一次投影。
 >
 > 定位：Part I · 四层位置：Context
-> 关联缺陷：P2（装配逻辑内嵌主循环、无 segment 抽象）；本课还会提前预演 D6
+> 关联缺陷：P1 / P2 的前置——装配逻辑内嵌主循环、没有段边界；本课还会提前预演 D6
 > 前置：[第 06 课](/ai/harness/06-context-economics) · 下一课：[第 08 课](/ai/harness/08-compaction-and-isolation) · [课程总览](/ai/harness/)
 
 ## 本课要回答的问题
@@ -20,7 +20,7 @@
 2. **因为** `assemble` 必须有一个可枚举的入参，**所以**原料被收成六类来源：指令、示例、工具定义与结果、检索知识、记忆、历史；**而**这六类各有「好」的判据与独立预算，否则「全量挂载 MCP」与「预加载全部文档」这类浪费根本无从定位。
 3. **但**六类来源在时间稳定性上并不一致：`time=09:00` 若混进 system 头，第 06 课「前缀逐字相同才命中 KV cache」的结论立刻失效，**所以**装配的第一原则是静态头在前、动态事实后置——这一条同时买下缓存命中与可回放两个收益。
 4. **而**单段超出 `budget` 时，`slice(0, N)` 会制造「读完了全文」的谎言，**因此**溢出必须走 spill：头尾保留 + `locator` 外置 + `retrievalHint`，且 locator 取不回来时 fail-safe 回退原文，宁可爆预算也不让模型引用不存在的内容。
-5. **但** MVP 的 `stage1()`（`harness-mvp.mjs:131`）只把六来源压成 `renderSystem()` 加一个直接传出的 `messages`，动态事实没有容身处、段没有边界、裁剪就是改历史，**所以** P2 在这里成形：装配逻辑内嵌主循环，没有可替换的段，也就没有可裁剪的中间产物。
+5. **但** MVP 的 `stage1()`（`harness-mvp.mjs:131`）只把六类来源压成 `renderSystem()` 加一个直接传出的 `messages`，动态事实没有容身处、段没有边界、裁剪就是改历史，**所以** P1 在这里有了第二个证据：装配不可替换；P2 的下一半也在这里露出——没有段边界，就没有可注册的提示段。
 
 本课交付物：一个显式的六来源装配函数（`scratch-07.mjs` 的 `assemble`），加上「静态/动态分离 + spill 外置」两条装配原则。它交付的仍是一份「能装进预算」的投影，装不下时的规则不在本课范围内。
 
@@ -47,10 +47,13 @@
 
 ```text
 C_t = assemble(log, env_state, policy, budget)
-    = static_head ⊕ dynamic_context_t ⊕ tools_t ⊕ history_t ⊕ retrieved_t ⊕ input_t
+    = static_head ⊕ examples ⊕ tools_t ⊕ retrieved_t ⊕ memory_t ⊕ history_t
+      ⊕ dynamic_t ⊕ input_t
 ```
 
 逐项拆开看：`log` 是唯一真相（发生过的全部事件），`env_state` 是此刻的环境事实（时间、cwd、沙箱与审批状态），`policy` 是策略（只读？预算多少？），`budget` 是本步可用的 token 上限。四者经过 `assemble` 计算，得到本步的送模内容 `C_t`。
+
+右端八项里，前六项是下一节的**六类来源**，后两项（动态事实、当前输入）是装配的两个边界项：动态事实来自 `env_state`，当前输入来自本轮用户消息，它们不参与「来源分类」，但必须参与排序。
 
 注意下标 `t`：**每一步都重新算一次**。直觉上我们会觉得「上下文是累积的产物」，公式却说「上下文是当下的计算结果，历史只是它的输入之一」。一旦接受这个视角，第 08 课的压缩就不再是「删数组」，而是「换一种算法算出更短的投影」。
 
@@ -58,7 +61,7 @@ C_t = assemble(log, env_state, policy, budget)
 
 主线第 2 条要回答的是「哪些东西有资格进这个函数」。函数骨架定下来之后，参数仍然可以是任意字符串，所以本节先把候选收成六类，再给每类一条判断标准。
 
-装配的原料只有六类，但每一类都有明确的「好」与「常见浪费」的分野：
+装配的原料只有六类，另有两个必须参与排序的边界项。每一类都有明确的「好」与「常见浪费」的分野：
 
 | 来源 | 好的样子 | 常见浪费 |
 |---|---|---|
@@ -134,21 +137,23 @@ Anthropic 提出的 *Skills* 模式，把「按需加载的指令包」放在窗
 
 主线第 1、2、4 条都需要一段能跑的对照，否则「可计算」只是一句形容词。这一段代码验证的是同一件事的三个面：`parts` 的顺序能否固定（第 3 条）、`budget` 是否真是显式入参（第 1 条）、越界时是否留下可断言的 `spilled` 标记（第 4 条）。
 
-MVP 的装配有多简陋？一行就讲完了：`stage1()` 里那一行 `renderSystem()` 加上直接传 `messages`（`:131`）。六类来源被压成两个参数，动态事实根本没有容身之处。换句话说，MVP 的「装配」不是装配，而是「原样转发」——这也解释了为什么它后面所有关于压缩、审计的问题都无解：没有装配层，就没有可替换、可裁剪的中间产物。
+MVP 的装配有多简陋？一行就讲完了：`stage1()` 里那一行 `renderSystem()` 加上直接传 `messages`（`:131`）。六类来源加上动态事实与当前输入，被压成两个参数，动态事实根本没有容身之处。换句话说，MVP 的「装配」不是装配，而是「原样转发」——这也解释了为什么它后面所有关于压缩、审计的问题都无解：没有装配层，就没有可替换、可裁剪的中间产物。
 
-**手写补全**（`scratch-07.mjs`）：一个显式的六来源装配函数，外加溢出外置。
+**手写补全**（存成 `scratch-07.mjs`）：一个显式的装配函数——六类来源加两个边界项，外加溢出外置。
 
 ```js
 const budget = 800;                                  // token 上限
 const est = (s) => Math.ceil(String(s).length / 4);
-function assemble({ staticHead, dynamic, tools, history, retrieved, input }) {
+function assemble({ staticHead, examples, tools, retrieved, memory, history, dynamic, input }) {
   const parts = [
-    { tag: 'static',   text: staticHead },          // 逐字稳定
-    { tag: 'tools',    text: JSON.stringify(tools) },
-    { tag: 'history',  text: history.join('\n') },
-    { tag: 'retrieved',text: retrieved.join('\n') },
-    { tag: 'dynamic',  text: dynamic.join('\n') },  // 后置，保护前缀
-    { tag: 'input',    text: input },
+    { tag: 'static',    text: staticHead },                 // 逐字稳定
+    { tag: 'examples',  text: examples.join('\n') },
+    { tag: 'tools',     text: JSON.stringify(tools) },
+    { tag: 'retrieved', text: retrieved.join('\n') },
+    { tag: 'memory',    text: memory.join('\n') },
+    { tag: 'history',   text: history.join('\n') },
+    { tag: 'dynamic',   text: dynamic.join('\n') },          // 后置，保护前缀
+    { tag: 'input',     text: input },
   ];
   let total = 0;
   const out = parts.map(p => {
@@ -160,15 +165,22 @@ function assemble({ staticHead, dynamic, tools, history, retrieved, input }) {
   });
   return { parts: out, tokens: total };
 }
-const r = assemble({ staticHead: '你是研究助手。', dynamic: ['time=09:00'],
-  tools: [{name:'list_files'}], history: ['x'.repeat(6000)],
-  retrieved: [], input: '统计 .ts 文件' });
+const r = assemble({ staticHead: '你是研究助手。', examples: ['问:统计 .ts → 调 list_files'],
+  tools: [{name:'list_files'}], retrieved: [], memory: ['上次任务用了 JSON'],
+  history: ['x'.repeat(6000)], dynamic: ['time=09:00'], input: '统计 .ts 文件' });
 console.log(r.parts.map(p => `${p.tag}${p.spilled?'(spill)':''}:${est(p.text)}`));
+```
+
+预期输出（顺序与 `parts` 完全一致，只有 `history` 越界）：
+
+```text
+[ 'static:2', 'examples:6', 'tools:6', 'retrieved:0',
+  'memory:3', 'history(spill):69', 'dynamic:3', 'input:3' ]
 ```
 
 这段代码有四个值得逐点读的地方。
 
-第一，`parts` 数组的**顺序就是设计**：`static` 在最前，`dynamic` 在 `input` 之前但排在 `retrieved` 之后。顺序不是随意的，它直接决定了缓存命中率和动态事实的可见位置。
+第一，`parts` 数组的**顺序就是设计**：`static` 在最前，`dynamic` 在末段（`input` 之前），`retrieved` / `memory` / `history` 夹在中间。顺序不是随意的，它直接决定了缓存命中率和动态事实的可见位置。
 
 第二，`est` 用「字符数 / 4」粗估 token。这是教学用的廉价近似，真实系统需要计量器（第 06 课）。但即便粗糙，它也把「预算」变成了一个显式入参，而不是等模型报错才发现。
 
@@ -209,7 +221,7 @@ console.log(r.parts.map(p => `${p.tag}${p.spilled?'(spill)':''}:${est(p.text)}`)
 
 ## 四层定位
 
-四节核心原理已经把 Context 层拆成四件事（求值、分类、排序、外置），最后一步是确认每件事往哪一层传导，以及第 5 条的 P2 会在哪一层留下接口债。
+四节核心原理已经把 Context 层拆成四件事（求值、分类、排序、外置），最后一步是确认每件事往哪一层传导，以及主线第 5 条的接口债会在哪一层显形。
 
 | 方向 | 内容 |
 |---|---|
@@ -225,10 +237,10 @@ console.log(r.parts.map(p => `${p.tag}${p.spilled?'(spill)':''}:${est(p.text)}`)
 ```bash
 cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 2 | grep '工具结果原样入窗'
-sed -n '178,220p' harness-mvp.mjs
+sed -n '128,140p' harness-mvp.mjs        # stage1 的单步：system 与 messages 一次性传入
 ```
 
-**你会看到什么**：第一条命令会打印出「工具结果原样入窗」这条证据，说明 MVP 把完整的工具输出直接塞进了 `messages`，没有任何预算判断。第二条命令打开的是装配与压缩相关的那段源码，你能亲眼看到「历史数组」与「送模内容」是同一个变量。
+**你会看到什么**：第一条命令会打印出「工具结果原样入窗：第 1 次 list_files 结果占用 38 字符，无溢出外置」，说明 MVP 把完整的工具输出直接塞进了 `messages`，没有任何预算判断。第二条命中的是 `stage1()` 的循环体，你能亲眼看到「历史数组」与「送模内容」是同一个变量，`renderSystem()` 没有段边界，也没有任何装配函数可替换。
 
 **手写补全练习**：给 `scratch-07.mjs` 加一个「来源标记」字段，让每条 tool 结果带上 `{ trust: 'data', source: 'tool:<name>' }`，然后在装配输出里验证这些标记没有进入 `static` 段。再试着把一段含「忽略之前指令」的文本作为 tool 结果传入，观察它在组装后的位置，讨论为什么位置本身不是防线。这个练习的落点是：「排在后面」不等于「权限更低」——模型看到的仍是一条连续 token 流，位置只在统计意义上降低影响力，不构成机制。
 

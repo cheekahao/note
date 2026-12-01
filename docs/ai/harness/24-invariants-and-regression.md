@@ -2,7 +2,7 @@
 
 > **一句话结论**：能静态判定的不变量交给类型、生成文件、静态门禁与启动诊断，只有涉外部时序的才留在运行时；"改完没改坏"必须靠真实入口、世界验证与回归测试证明，而不是问模型"你做完了吗"。
 >
-> **对照缺陷：P10（不变量只靠运行时约定）**｜**P0 落点：非确定性系统的评测方法**
+> **对照缺陷：P10（不变量只靠运行时约定）**｜**附带交付：非确定性系统的评测方法**
 >
 > **本课修的是**：MVP 全阶段的不变量都靠约定——第 12 课的 `eval-mvp.mjs` 甚至是一个外挂脚本，删掉它，没有任何机制会变红。
 >
@@ -311,7 +311,7 @@ pnpm run test:coverage                                     # 每文件 100%
 |---|---|---|---|
 | P1 | 五职责 / 改 3 处 | typed events + waterfall + pre-step | 17、18、22 |
 | P2 | EXTRA 幽灵段 | 提示段可逆注册与确定性排序 | 20 |
-| P3 | 卸载后仍为 2 | `effect()` LIFO disposer + HMR-safety | 16、24 |
+| P3 | 卸载后仍为 2 | `effect()` 精确 disposer（effect 内 LIFO）+ HMR-safety | 16、24 |
 | P4 | 数组下标即语义 | `inject` 依赖门控 | 15 |
 | P5 | 3/3 硬编码 vfs | 服务仓库 + 能力缝隙三角色 | 14、19 |
 | P6 | 丢弃消息无日志 | `surfaceOp: replace` 遮蔽不删除 | 21 |
@@ -320,8 +320,18 @@ pnpm run test:coverage                                     # 每文件 100%
 | P9 | 配置硬编码 | bundle/profile/patch 分层 | 23 |
 | P10 | 不变量靠约定 | 类型 + 静态门禁 + 回归 | 24 |
 
-> **最后一句话**：Part I 里每个"我这么写有什么问题"，在 Part II 都找到了一个有文件路径的答案；反过来，Part II 里每个看似精妙的机制，都能在 `mvp/harness-mvp.mjs` 的一行输出里找到它存在的理由。这就是两段式要交付的东西——**不是记住 Cordis 五概念，而是知道它们各自修好了自己代码里的哪一个坑**。
+> **最后一句话**：Part I 里每个"我这么写有什么问题"，大多在 Part II 找到了一个有文件路径的答案——但只限那 8 条注入缺陷与它们抽象出的 P1–P8；P9、P10 来自部署与验收实践，第 01、05 课留下的模型侧问题（输出不确定性、语义保真）结构层无解，只能靠评测口径管理。**两段式交付的不是「Cordis 能修好一切」，而是「知道哪一类坑该由结构修、哪一类只能由测量和流程管」**。
 
-全包自检：`grep -hoE '^## [0-9]{2} ·' part-*.md | wc -l` 应为 24；P1–P10 在 Part II 全部出现；MVP `--json` 返回 5 个 stage。
+自检口径（三项都可执行，且都验证不变量而非课程文件数）：
+
+```bash
+# ① 每条 P 在 Part II 至少被指名一次（10 行，每行的数字 > 0）
+cd /Users/cheeka/code/note/docs/ai/harness
+for i in $(seq 1 10); do printf 'P%s: %s\n' "$i" "$(grep -lE "P$i([^0-9]|$)" 1[3-9]*.md 2[0-4]*.md | wc -l)"; done
+# ② MVP 五个 stage 与证据条数（预期 5 15）
+node harness-mvp.mjs --json | python3 -c "import json,sys; d=json.load(sys.stdin); print(len(d), sum(len(x['evidence']) for x in d))"
+# ③ 手写实现里不出现 Cordis 词汇（应无输出）
+grep -nE 'ctx\.|effect\(|inject|surfaceOp|Service' harness-mvp.mjs | grep -v '\*'
+```
 
 课程收束，可回看总览与起点：[课程总览](/ai/harness/) ｜ [第 13 课 · 从问题清单到 Cordis](/ai/harness/13-from-problems-to-cordis)。

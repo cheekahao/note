@@ -1,7 +1,7 @@
 # 06 · 上下文的经济学与 Token 计量：为什么「给更多信息」会降低表现
 
 > **一句话结论**：上下文是有限且边际收益递减的资源；不能计量，就无法压缩、无法定预算、无法解释成本异常。
-> **定位**：Part I · Context（含 P0：成本/延迟定量）
+> **定位**：Part I · Context（含成本/延迟定量）
 > **关联缺陷**：D5（无计量、全量入窗）→ Part II 第 22 课
 > **前置**：[第 05 课 · 推理引导与结构化输出](/ai/harness/05-reasoning-and-structured-output) ｜ **下一课**：[第 07 课 · 上下文装配](/ai/harness/07-context-assembly)
 
@@ -64,9 +64,9 @@
 2. 训练分布里短序列远比长序列常见，模型对跨全窗口依赖的经验与参数更少；
 3. 位置编码插值让模型能吃下更长序列，但位置理解精度有损。
 
-把注意力想成一间会议室里的对话：三个人时每句话都被听清；三十个人时，中间位置的人说话最容易被漏掉，因为注意力被摊到太多关系上。窗口变大不是「容量变大所以更好」，而是**信号被更多噪声摊薄**。
+把注意力想成一间会议室：人越多，主持人越难照顾到每一句话，信号被摊薄。但要分清另一件事——「中部信息最容易被漏掉」不是摊薄的直接结果，而是位置偏差（首因/近因）的独立效应，由 *Lost in the Middle* 实测确认。两者常同时出现，机制不同：一个来自 n² 关系被稀释，一个来自序列位置。窗口变大不是「容量变大所以更好」，而是**信号被更多噪声摊薄**。
 
-结果是**性能梯度而非硬悬崖**：Anthropic 称 **context rot**；Chroma 2025 年在 18 个模型上的实测显示输入越长表现越不稳定；*Lost in the Middle*（arXiv:2307.03172）发现中部信息更易被忽略。
+结果是**性能梯度而非硬悬崖**：Chroma 2025-07 的 *Context Rot* 报告在 18 个模型上测到「输入越长越不稳定」，并把这一现象命名为 context rot；Anthropic 2025-09 的文章沿用同一说法。更早的 *Lost in the Middle*（arXiv:2307.03172）则单独测到了位置偏差：中部信息更易被忽略。
 
 ```mermaid
 flowchart LR
@@ -98,21 +98,30 @@ $$C_t^* = \arg\max_{C \subseteq U_t,\; |C| \le B} \text{(期望任务收益)} - 
 - **confusion**：无关信息影响回答，模型把噪声当信号。
 - **clash**：上下文内部互相矛盾，模型随机选一边。
 
-这四类都不是「窗口不够大」造成的，反而常因塞得太多而加剧。它们也解释了为什么「把全部文档都给它」经常不如「检索三条最相关」。
+这四类不是「窗口不够大」造成的，反而常因塞得太多而加剧。这个分类沿用 Chroma *Context Rot* 报告（2025-07）的四种失效命名；它解释了为什么「把全部文档都给它」经常不如「检索三条最相关」。在原仓库里可以逐条对照：poisoning 对应第 21 课「摘要投毒」，confusion 对应第 07 课「检索噪声」。
 
 ### 成本模型：本课的可计算部分
 
 病理说清了代价在哪，代价却还没有数字。本节把 `step_cost` 与 `latency` 写成公式，并把第 03 课的 CAP 从策略偏好改写成预算反推的结果——对应主线第 4 条。
 
 ```text
-step_cost ≈ input_tokens × p_in  +  cached_input_tokens × p_cache_read
-          + output_tokens × p_out + reasoning_tokens × p_out
+step_cost ≈ uncached_input_tokens × p_in
+          + cached_input_tokens × p_cache_read
+          + output_tokens × p_out
+          + reasoning_tokens × p_out
 latency   ≈ TTFT(input_len, cache_hit) + output_tokens / decode_rate
 ```
 
-三个容易漏的项：**缓存读比全价便宜但不免费**；**reasoning token 按输出计价**（第 01 课的 effort 直接进账单）；**多模态输入按视觉 token 折算**。于是 CAP 不该是拍脑袋的「10 步」，而应从预算反推：`CAP_steps ≈ budget / (avg_input × p_in + avg_output × p_out)`。
+这里 `uncached_input` 与 `cached_input` 互斥，加总才是全部输入。三个容易漏的项：**缓存读比全价便宜但不免费**；**reasoning token 按输出计价**（第 01 课的 effort 直接进账单）；**多模态输入按视觉 token 折算**。
 
-这条反推公式把「成本」和「终止」连了起来：CAP 不是策略偏好，而是预算除以单步均价的结果。预算变了、单步均价变了，CAP 就该跟着变。
+于是 CAP 不该是拍脑袋的「10 步」，而应从预算反推。反推时必须把刚列的三个易漏项带上，否则缓存命中率一高就会系统性高估可用步数：
+
+```text
+CAP_steps ≈ budget / (avg_uncached × p_in + avg_cached × p_cache_read
+                      + avg_output × p_out + avg_reasoning × p_out)
+```
+
+这条反推公式把「成本」和「终止」连了起来：CAP 不是策略偏好，而是预算除以单步均价的结果。预算变了、单步均价变了、缓存命中率变了，CAP 就该跟着变。把 reasoning 与 cacheRead 从分母里删掉，就是最常见的算错账方式——它恰好也是本课开头说「三个易漏项」的原因。
 
 ### 两条计量基线必须并存
 
@@ -126,7 +135,7 @@ latency   ≈ TTFT(input_len, cache_hit) + output_tokens / decode_rate
 
 主线第 5 条要在两行调用点上被看见：`stage1()` 与 `stage2()` 都把 `messages` 原样全量塞进 `complete()`。这段代码验证的是 `len/4` 粗估能拆出 system / tools / messages 三段并反推步数上限；它没证明什么——没证明估算值接近真实 tokenizer，也没证明有了估算就能触发压缩。
 
-MVP 在这课是**反面标本**：`stage1()` / `stage2()` 都把 `messages` 原样全量塞给 `complete()`，没有任何计量（`mvp/harness-mvp.mjs:131`、`:185`）。`stage2()` 的证据里明确写着「工具结果原样入窗：第 1 次 list_files 结果占用 N 字符，无溢出外置」。
+MVP 在这课是**反面标本**：`stage1()` / `stage2()` 都把 `messages` 原样全量塞给 `complete()`，没有任何计量（`mvp/harness-mvp.mjs:131`、`:185`）。`stage2()` 的证据行写着「工具结果原样入窗：第 1 次 list_files 结果占用 38 字符，无溢出外置」——这个数字取的是 stage 2 结束时的工作区（此时已有 `report.txt`），首次工具输出本身是 29 字符；两个数字都不大，重点是**没有任何代码在发送前问过它多大**，而不是这次恰好很小。
 
 这两处调用点说明 D5 不是「忘了写一个函数」，而是**主循环的默认形状就是全量入窗**：`messages` 只增不减，也没有任何代码在发送前问一句「现在多大」。
 
@@ -193,7 +202,7 @@ node harness-mvp.mjs --stage 2 | grep '证据'
 sed -n '128,143p' harness-mvp.mjs        # 看 messages 全量入窗
 ```
 
-**你会看到什么**：证据里会出现「工具结果原样入窗」以及具体的字符数，说明 MVP 自己也知道问题在哪，只是没有计量能力去处理。`sed` 段里能看到完整的 `messages` 被直接传入 `complete()`，没有任何截断或外置。
+**你会看到什么**：证据行里会出现「工具结果原样入窗：第 1 次 list_files 结果占用 38 字符，无溢出外置」——注意这是讲义刻意加的**自述式证据**，不是 MVP 自己「知道问题在哪」。`sed` 段里能看到完整的 `messages` 被直接传入 `complete()`，没有任何截断、外置或计量调用。
 
 **手写补全练习**：把 `scratch-06.mjs` 的 `measure()` 接到 `stage1()` 的副本上，每步打印 `input` 与累计成本，然后回答两个问题：
 
@@ -246,11 +255,11 @@ flowchart TB
 
 </details>
 
-**Q2**：`scratch-06.mjs` 的 `breakdown` 为什么三段之和等于 `input`？`capSteps` 如何随预算变化？
+**Q2**：`measure()` 返回的 `breakdown` 有什么结构性缺陷？如果要验证估算器准不准，应该拿什么对照？
 
 <details><summary>参考答案</summary>
 
-因为 `messages` 一项是用 `input` 减去 system 与 tools 两份估算得到的，相当于把总量拆成互斥的三块。`capSteps = floor(budget / 单步均价)`，预算增大时步数上限单调增大，预算减小时单调减小。
+`breakdown.messages` 是用 `input` 减去 system 与 tools 得到的，因此「三段之和等于 total」是定义上的恒等式，不构成任何验证。真正要验的是**估算值 vs 供应商回报的 `usage`**：同一条请求跑一次真实模型，把 `estimated` 与 `usage.input_tokens` 相比，得到误差率；再按中文、代码、JSON 三种内容分别统计，才知道 `len/4` 在哪类材料上不可用。
 
 </details>
 
@@ -266,7 +275,7 @@ flowchart TB
 
 <details><summary>参考答案</summary>
 
-「工具结果原样入窗：第 1 次 list_files 结果占用 N 字符，无溢出外置」这一条。它同时说明结果被完整塞进窗口、没有任何计量或外置机制，对应 D5 的「无计量、全量入窗」。
+「工具结果原样入窗：第 1 次 list_files 结果占用 38 字符，无溢出外置」这一条。它同时说明结果被完整塞进窗口、没有任何计量或外置机制，对应 D5 的「无计量、全量入窗」。
 
 </details>
 
