@@ -28,8 +28,12 @@
   "homepage": "https://github.com/cheekahao/note#readme",
   "devDependencies": {
     "@rspress/core": "^2.1.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "katex": "^0.16.47",
     "less": "^4.4.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
     "rspress-plugin-mermaid": "^2.0.0",

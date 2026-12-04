@@ -40,6 +40,13 @@ export default defineConfig({
             name: 'home-hero',
             globalStyles: new URL('./styles/home-hero.css', import.meta.url).pathname,
         },
+        {
+            // Mermaid 图点击放大
+            name: 'mermaid-zoom',
+            globalUIComponents: [
+                [new URL('./components/MermaidZoom.tsx', import.meta.url).pathname, {}],
+            ],
+        },
     ],
 
     // Markdown配置

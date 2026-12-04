@@ -1,0 +1,31 @@
+/* 可放大的 Mermaid 图 */
+.rspress-doc svg[aria-roledescription],
+.rspress-doc svg.flowchart {
+    cursor: zoom-in;
+}
+
+.mermaid-zoom-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    padding: 32px;
+    overflow: auto;
+    background: var(--rp-c-bg);
+    cursor: zoom-out;
+}
+
+.mermaid-zoom-stage {
+    width: min(1000px, 100%);
+    margin: auto;
+}
+
+/*
+ * Mermaid 生成的 svg 带内联 max-width 与 100% 宽度，
+ * 这里放开限制，让它按遮罩宽度等比放大（超高图在遮罩内滚动查看）。
+ */
+.mermaid-zoom-stage svg {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+}
