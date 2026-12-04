@@ -1,8 +1,15 @@
 /*
  * 正文区域占满可用宽度。
- * Rspress 默认 --rp-content-max-width 为 1000px，这里放开到 100%，
- * 正文会填满侧边栏与大纲栏之间的全部空间。
+ * Rspress 默认 --rp-content-max-width 为 1000px，且在打包顺序中位于主题样式之后；
+ * 这里用 html:root 提升优先级，保证覆盖生效。
  */
-:root {
+html:root {
     --rp-content-max-width: 100%;
+}
+
+/* 宽屏（>=1280px）下 .rp-doc-layout__doc 会按上面的变量限宽，这里直接去掉上限 */
+@media (min-width: 1280px) {
+    .rp-doc-layout__doc {
+        max-width: none;
+    }
 }
