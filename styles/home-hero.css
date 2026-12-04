@@ -1,0 +1,21 @@
+/*
+ * 首页 Hero 图片尺寸。
+ * 主题在 HomeHero 组件里把 <img> 的 width/height 硬编码为 375×375，
+ * 非正方形图片会被压变形，frontmatter 里的 hero.image.width 也不生效。
+ * 这里改为按宽度等比缩放；改大小只需要调整 --rp-hero-image-width。
+ */
+html:root {
+    --rp-hero-image-width: 480px;
+}
+
+.rp-home-hero__image-img {
+    width: var(--rp-hero-image-width);
+    max-width: 100%;
+    height: auto;
+}
+
+/* 主题给的是 flex:1，图片会被文字列挤窄，导致上面的宽度变量失效；这里改为按图片宽度占位。
+   主题样式在打包顺序中靠后，需要用更高优先级的组合选择器才能覆盖。 */
+.rp-home-hero .rp-home-hero__image {
+    flex: none;
+}

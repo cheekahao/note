@@ -35,6 +35,11 @@ export default defineConfig({
             name: 'content-width',
             globalStyles: new URL('./styles/content-width.css', import.meta.url).pathname,
         },
+        {
+            // 首页 Hero 图片尺寸
+            name: 'home-hero',
+            globalStyles: new URL('./styles/home-hero.css', import.meta.url).pathname,
+        },
     ],
 
     // Markdown配置
