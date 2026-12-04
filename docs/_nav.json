@@ -10,6 +10,7 @@
         "items": [
             {
                 "text": "前端",
+                "link": "/javascript/",
                 "items": [
                     {
                         "text": "JavaScript",
@@ -60,6 +61,7 @@
             },
             {
                 "text": "后端",
+                "link": "/node/garbage-collection",
                 "items": [
                     {
                         "text": "Node.js",
@@ -75,6 +77,7 @@
             },
             {
                 "text": "客户端",
+                "link": "/electron/",
                 "items": [
                     {
                         "text": "Electron",
@@ -96,6 +99,7 @@
         "items": [
             {
                 "text": "语言与运行时",
+                "link": "/cs/program",
                 "items": [
                     {
                         "text": "程序是怎么跑起来的",
@@ -109,6 +113,7 @@
             },
             {
                 "text": "数据结构与算法",
+                "link": "/advance/algorithm",
                 "items": [
                     {
                         "text": "数据结构",
@@ -122,6 +127,7 @@
             },
             {
                 "text": "网络",
+                "link": "/network/http",
                 "items": [
                     {
                         "text": "网络与 HTTP",
@@ -135,6 +141,7 @@
             },
             {
                 "text": "架构与范式",
+                "link": "/architecture/",
                 "items": [
                     {
                         "text": "设计模式",
@@ -158,6 +165,7 @@
         "items": [
             {
                 "text": "Agent 工程",
+                "link": "/ai/agent/",
                 "items": [
                     {
                         "text": "Agent设计模式",
@@ -175,6 +183,7 @@
             },
             {
                 "text": "知识工程",
+                "link": "/ai/rag-wiki-ontology",
                 "items": [
                     {
                         "text": "RAG与知识工程",
@@ -188,6 +197,7 @@
             },
             {
                 "text": "模型与跨学科",
+                "link": "/ai/ml/",
                 "items": [
                     {
                         "text": "机器学习",
@@ -201,6 +211,7 @@
             },
             {
                 "text": "应用与工程实践",
+                "link": "/ai/mcp/",
                 "items": [
                     {
                         "text": "MCP",
