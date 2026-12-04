@@ -1,0 +1,8 @@
+/*
+ * 正文区域占满可用宽度。
+ * Rspress 默认 --rp-content-max-width 为 1000px，这里放开到 100%，
+ * 正文会填满侧边栏与大纲栏之间的全部空间。
+ */
+:root {
+    --rp-content-max-width: 100%;
+}

@@ -28,7 +28,14 @@ export default defineConfig({
 
 
     // 插件配置
-    plugins: [mermaid()],
+    plugins: [
+        mermaid(),
+        {
+            // 正文占满可用宽度
+            name: 'content-width',
+            globalStyles: new URL('./styles/content-width.css', import.meta.url).pathname,
+        },
+    ],
 
     // Markdown配置
     markdown: {
