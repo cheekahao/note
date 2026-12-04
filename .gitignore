@@ -3,3 +3,10 @@ dist/
 project.code-workspace
 yarn-error.log
 docs/.vitepress/cache
+
+.trae/
+
+// 临时忽略
+/agent
+theme/
+chat.png
