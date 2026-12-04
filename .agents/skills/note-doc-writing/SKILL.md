@@ -97,8 +97,8 @@ description: Write and restructure Markdown notes for this Rspress doc site, inc
 
 完成前依次执行：
 
-1. `npm run dev` 打开目标页，确认 Mermaid 渲染、表格与代码块正常。
-2. `npm run build`：配置开启了 `checkDeadLinks`，死链会在这里暴露。
+1. `pnpm dev` 打开目标页，确认 Mermaid 渲染、表格与代码块正常。
+2. `pnpm build`：配置开启了 `checkDeadLinks`，死链会在这里暴露。
 3. 确认 `_meta.json` 是合法 JSON，且新页面已在侧边栏出现。
 4. 逐条复核新增的事实性声明和代码示例。
 5. 自读 `git diff`：只留必要改动，没有无关格式化。

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "my learning notebook",
   "type": "module",
+  "packageManager": "pnpm@11.28.5",
   "main": "index.js",
   "scripts": {
     "dev": "rspress dev",

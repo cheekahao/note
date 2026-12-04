@@ -39,7 +39,7 @@ flowchart TD
 
 不要只靠肉眼判断宽窄，量真实渲染后的 `viewBox`：
 
-1. 执行 `npm run dev` 打开目标页。
+1. 执行 `pnpm dev` 打开目标页。
 2. 在浏览器 DevTools 中选中图的 `<svg>` 元素，读取 `viewBox="0 0 W H"`。
 3. 计算宽高比 `W / H`，并对照正文宽度判断是否需要优化。
 

@@ -23,11 +23,11 @@ deploy.sh             构建并推送到 gh-pages
 ## 命令
 
 ```sh
-npm install        # 安装依赖
-npm run dev        # 本地开发预览
-npm run build      # 构建静态站；checkDeadLinks 会校验站内链接
-npm run preview    # 预览构建产物
-npm run publish    # 构建并推送到 gh-pages（deploy.sh）
+pnpm install       # 安装依赖（唯一包管理器，不要用 npm/yarn）
+pnpm dev           # 本地开发预览
+pnpm build         # 构建静态站；checkDeadLinks 会校验站内链接
+pnpm preview       # 预览构建产物
+pnpm publish       # 构建并推送到 gh-pages（deploy.sh）
 ```
 
 ## 文档写作
@@ -72,8 +72,8 @@ npm run publish    # 构建并推送到 gh-pages（deploy.sh）
 
 完成前至少执行：
 
-1. `npm run dev` 打开目标页，确认 Mermaid、表格、代码块正常。
-2. `npm run build`，确认没有死链和构建错误。
+1. `pnpm dev` 打开目标页，确认 Mermaid、表格、代码块正常。
+2. `pnpm build`，确认没有死链和构建错误。
 3. 确认 `_meta.json` 是合法 JSON 且新页面已出现在侧边栏。
 4. 自读 `git diff`，只保留必要改动。
 
