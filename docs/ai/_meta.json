@@ -3,25 +3,29 @@
         "type": "dir",
         "name": "agent",
         "label": "Agent设计模式",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     },
     {
         "type": "dir",
         "name": "harness",
         "label": "Agent Harness 原理",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     },
     {
         "type": "dir",
         "name": "ml",
         "label": "机器学习",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     },
     {
         "type": "dir",
         "name": "mcp",
         "label": "MCP",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     },
     {
         "type": "file",
@@ -37,7 +41,8 @@
         "type": "dir",
         "name": "ontology-llm",
         "label": "本体驱动的AI大模型",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     },
     {
         "type": "file",
@@ -63,6 +68,7 @@
         "type": "dir",
         "name": "vibe",
         "label": "AI编码",
-        "collapsed": true
+        "collapsed": true,
+        "collapsible": false
     }
 ]
