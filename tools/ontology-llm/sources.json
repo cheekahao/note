@@ -1,0 +1,75 @@
+{
+  "toc": [
+    {
+      "label": "公开目录（含 1.1.1 与页码，主源）",
+      "url": "https://www.bookmall.com.cn/shop/index.php?act=goods&goods_id=2110880&op=index",
+      "accessed": "2026-12-02",
+      "tag": "书名信息"
+    },
+    {
+      "label": "公开目录（交叉验证）",
+      "url": "https://item.winxuan.com/1204506330",
+      "accessed": "2026-12-02",
+      "tag": "书名信息"
+    },
+    {
+      "label": "微信读书 reader 页（节级目录与简介）",
+      "url": "https://weread.qq.com/web/reader/95832f20813abc36dg01247b",
+      "accessed": "2026-12-02",
+      "tag": "书名信息"
+    }
+  ],
+  "authorPublic": [
+    {
+      "label": "出版社书商页 · 内容简介与前言全文",
+      "url": "https://www.bookmall.com.cn/shop/index.php?act=goods&goods_id=2110880&op=index",
+      "accessed": "2026-12-02",
+      "tag": "作者公开表述"
+    },
+    {
+      "label": "作者公众号「半吊子全栈工匠」· 序言",
+      "url": "http://mp.weixin.qq.com/s?__biz=MzIwNDI2NjAxOQ==&mid=2247484014&idx=1&sn=6d87213cddb0ffac15c74972096bdc7f",
+      "accessed": "2026-12-02",
+      "tag": "作者公开表述"
+    },
+    {
+      "label": "腾讯云架构师北京同盟「作译者说」对谈实录",
+      "url": "http://mp.weixin.qq.com/s?__biz=MzY5NjA1OTQ5Mg==&mid=2247486219&idx=1&sn=9c9aa055ac010bcb63cfb3a80e2742ec",
+      "accessed": "2026-12-02",
+      "tag": "作者公开表述"
+    },
+    {
+      "label": "机械工业出版社官方数字图书馆 · 书目简介",
+      "url": "https://ebooks.cmpbook.com/detail?id=30279",
+      "accessed": "2026-12-02",
+      "tag": "书名信息"
+    }
+  ],
+  "thirdParty": [
+    {
+      "label": "CSDN · 本书结构化解读",
+      "url": "https://blog.csdn.net/weixin_52908342/article/details/165886029",
+      "accessed": "2026-12-02",
+      "tag": "第三方解读"
+    },
+    {
+      "label": "今日头条转载序言（署名「半吊子全栈工匠」）",
+      "url": "https://m.toutiao.com/article/7684222897875649039",
+      "accessed": "2026-12-02",
+      "tag": "作者公开表述"
+    }
+  ],
+  "pending": [
+    {
+      "label": "用户本人已购原文导出",
+      "status": "未提供",
+      "tag": "原文"
+    },
+    {
+      "label": "用户本人或书友的划线、想法导出",
+      "status": "未提供",
+      "tag": "书友划线 / 书友想法"
+    }
+  ],
+  "boundary": "微信读书该书的正文、热门划线与书友想法受登录/付费/DRM 保护；本工具集只处理用户合法取得并自行提供的材料，不绕过 DRM、不抓取付费正文。"
+}

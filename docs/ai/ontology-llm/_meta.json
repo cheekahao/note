@@ -1,0 +1,82 @@
+[
+  {
+    "type": "file",
+    "name": "index",
+    "label": "专栏导读"
+  },
+  {
+    "type": "file",
+    "name": "01-introduction-to-ontology",
+    "label": "第 1 章 全面了解本体论"
+  },
+  {
+    "type": "file",
+    "name": "02-foundations-of-integration",
+    "label": "第 2 章 本体与大模型融合的理论基础"
+  },
+  {
+    "type": "file",
+    "name": "03-key-techniques",
+    "label": "第 3 章 本体增强大模型中的关键技术"
+  },
+  {
+    "type": "file",
+    "name": "04-llm-assisted-ontology-engineering",
+    "label": "第 4 章 大模型辅助的本体构建"
+  },
+  {
+    "type": "file",
+    "name": "05-integration-methods",
+    "label": "第 5 章 本体与大模型的集成方法"
+  },
+  {
+    "type": "file",
+    "name": "06-data-processing",
+    "label": "第 6 章 本体增强大模型应用中的数据处理"
+  },
+  {
+    "type": "file",
+    "name": "07-joint-training-and-reasoning",
+    "label": "第 7 章 本体与大模型的联合训练与推理"
+  },
+  {
+    "type": "file",
+    "name": "08-nlp-applications",
+    "label": "第 8 章 本体论在自然语言处理中的应用"
+  },
+  {
+    "type": "file",
+    "name": "09-multimodal-techniques",
+    "label": "第 9 章 本体增强的多模态技术"
+  },
+  {
+    "type": "file",
+    "name": "10-ontology-enhanced-rag",
+    "label": "第 10 章 本体增强的RAG技术"
+  },
+  {
+    "type": "file",
+    "name": "11-ontology-enhanced-agent",
+    "label": "第 11 章 本体增强的Agent技术"
+  },
+  {
+    "type": "file",
+    "name": "12-case-studies-and-practice",
+    "label": "第 12 章 本体增强大模型的应用案例与实践"
+  },
+  {
+    "type": "file",
+    "name": "13-implementation-and-best-practices",
+    "label": "第 13 章 本体与大模型协同的实施路径与最佳实践"
+  },
+  {
+    "type": "file",
+    "name": "14-ethics-risk-and-security",
+    "label": "第 14 章 本体增强大模型的伦理风险与安全防控"
+  },
+  {
+    "type": "file",
+    "name": "15-challenges-and-outlook",
+    "label": "第 15 章 挑战与展望"
+  }
+]

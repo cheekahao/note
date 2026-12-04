@@ -30,6 +30,11 @@
         "label": "RAG、LLM Wiki与本体论"
     },
     {
+        "type": "dir",
+        "name": "ontology-llm",
+        "label": "本体驱动的AI大模型"
+    },
+    {
         "type": "file",
         "name": "hallucination-detection",
         "label": "幻觉检测"
