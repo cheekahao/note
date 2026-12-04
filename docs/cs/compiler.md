@@ -28,7 +28,7 @@ int fun(int a,int b) {
 
 运行时，在内存中，共有代码区、静态数据区和动态数据区三个区域。
 
-![内存区域](//img.haozhenjia.com/blog/code_memory.jpg)
+![内存区域](https://img.haozhenjia.com/blog/code_memory.jpg)
 
 其中，**代码区**装载了程序所对应的机器指令；全局变量`m`的数值装载在**静态数据区**中；**动态数据区**加载程序运行过程中产生的数据。
 

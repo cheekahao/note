@@ -7,7 +7,7 @@
 ```text
 docs/                 站点内容根目录（rspress.config.ts 中 root: docs）
   index.md            首页，使用 pageType: home 的 frontmatter
-  _meta.json          顶栏导航
+  _nav.json           顶栏导航（Rspress v2 文件名，v1 为 _meta.json）
   <分类>/
     _meta.json        该分类的侧边栏顺序
     *.md              页面
