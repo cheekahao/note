@@ -6,8 +6,18 @@
     },
     {
         "type": "file",
-        "name": "part1-prelude",
-        "label": "从 GoF 到 Agent"
+        "name": "part1a-structure-to-intelligence",
+        "label": "从结构到智能"
+    },
+    {
+        "type": "file",
+        "name": "part1b-from-pattern-to-intent",
+        "label": "从模式到意图"
+    },
+    {
+        "type": "file",
+        "name": "part1c-agent-era",
+        "label": "欢迎来到 Agent 时代"
     },
     {
         "type": "file",
