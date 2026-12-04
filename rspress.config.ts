@@ -28,14 +28,7 @@ export default defineConfig({
 
 
     // 插件配置
-    plugins: [
-        mermaid(),
-        {
-            // 侧边栏只展示当前栏目的子页面，隐藏同级栏目
-            name: 'sidebar-scope',
-            globalStyles: new URL('./styles/sidebar.css', import.meta.url).pathname,
-        },
-    ],
+    plugins: [mermaid()],
 
     // Markdown配置
     markdown: {

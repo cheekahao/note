@@ -12,9 +12,7 @@
     {
         "type": "dir",
         "name": "es6",
-        "label": "ES6",
-        "collapsed": true,
-        "collapsible": false
+        "label": "ES6"
     },
     {
         "type": "file",
