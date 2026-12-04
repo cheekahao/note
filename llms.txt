@@ -1,0 +1,139 @@
+# 前端进阶笔记
+
+> 每天进步一点点
+
+## 软件
+
+- [响应式编程与背压](/advance/reactive-programming.md): 面向：前端 / JVM 开发者，重点是背压（backpressure）——响应式体系里最容易被忽略、也最容易导致线上事故的部分。 概念笔记，不绑定具体项目；示例以 Reactor / RxJS / Kotlin Flow / Web Streams 为主。 响应式编程 = 用异步数据流和变化传播来建模程序：值从上游流向下游，中间用操作符加工。 背压只解决一个问题：下游处理不过来时，如何让上游慢下来。 没有背压 → 队列无界增长 → 延迟上升 → 内存耗尽 → OOM。 有背压 → 下游用「信用额度」反向告诉上游「我还能收多少」，上游按额度生产。 两个心智模型： 信用制（Reactive Streams）：显式拉模型，request(n) 是硬契约，最严格。挂起制 / 水位制（Kotlin Flow、Node Stream、Web Streams）：靠 emit 挂起或 drain 信号隐式反压，语义各不相同，最容易误用。 判断要不要管背压，只问一句：生产速率是否可能长期高于消费速率。会，就必须显式选一个溢出策略；不会（数据源天然有界且很小），才有资格用默认无界缓冲。
+- [微前端](/advance/micro-frontends.md)
+- [进阶：Chromium、V8 与 WASM](/electron/advanced.md)
+- [构建、打包与分发](/electron/build.md)
+- [调试与 Profiling 工具链](/electron/debugging.md)
+- [工程化、CI 与稳定性](/electron/engineering.md)
+- [Electron 应用开发教程：专栏导读](/electron/index.md)
+- [岗位能力对照与面试准备](/electron/interview.md)
+- [IPC 通信体系](/electron/ipc.md)
+- [原生模块与跨平台编译](/electron/native.md)
+- [内存与 GC 优化](/electron/performance-memory.md)
+- [渲染与 IPC 性能](/electron/performance-render.md)
+- [启动性能优化](/electron/performance-startup.md)
+- [进程模型与运行原理](/electron/process-model.md)
+- [环境搭建与第一个应用](/electron/quick-start.md)
+- [安全模型与加固](/electron/security.md)
+- [系统能力集成](/electron/system.md)
+- [VS Code 性能工程实战：从启动到大规模扩展](/electron/vscode-performance.md): 以 VS Code 官方文档与源码为样本，拆解一个大型 Electron 应用如何把「性能」从口号变成可测量、可归因、可持续的工程体系。
+- [窗口与 WebContents](/electron/window.md)
+- [前端工程化](/engineering/index.md)
+- [Rollup](/engineering/rollup.md): Rollup是一个JavaScript模块打包器，与webpack相比，更适用于类库的打包，最先支持Tree Shaking。
+- [Vite](/engineering/vite.md): 与Webpack等传统的打包工具相比，Vite属于新一代的Bundless构建工具。 主要有两个优势： 基于浏览器内置ES Module实现，只在浏览器请求源码时进行转换并按需提供源码借助esbuild超快的编译速度对第三方依赖进行预构建。这主要是因为依赖大多为在开发时不会变动，且处理代价较高，会存在多种模块化格式（例如ESM或者CommonJS）
+- [webpack](/engineering/webpack.md)
+- [CSS](/fe/css.md)
+- [前端性能](/fe/performance.md)
+- [React Hooks](/framework/react/hooks.md)
+- [React](/framework/react/index.md)
+- [React原理](/framework/react/source.md)
+- [全局API](/framework/vue3/api.md)
+- [编译器](/framework/vue3/compiler.md): 在Vue3中，编译器主要负责把模板编译成渲染render函数。Vue模板属于领域特定语言(DSL)。其编译过程与通用语言的编译过程有所不同。 完整的编译过程通常包含以下步骤： 【编译前端】词法分析【编译前端】语法分析【编译前端】语义分析【编译后端】中间代码生成【编译后端】优化【编译后端】目标代码生成 Vue模板的编译过程如下： 词法分析语法分析，得到模板AST将模板AST转换成JavaScript AST根据JavaScript AST生成JavaScript代码
+- [组件](/framework/vue3/component.md): 对于Vue3的使用者而言，组件就是一个选项对象。 对于渲染器而言，组件是一个特殊类型的VNode，vnode.type是组件定义本身。在渲染器中，组件的渲染是由processComponent函数负责的
+- [概述](/framework/vue3/index.md)
+- [数据响应式系统](/framework/vue3/reactivity.md): Vue3的数据响应式系统主要由@vue/reactivity承担，主要包括副作用函数effect，依赖收集track和触发更新trigger这三部分。 Composition API实现响应式的关键API为包装基本类型的ref和引用类型的reactive。
+- [渲染器](/framework/vue3/render.md): 渲染器的作用是将虚拟DOM渲染为特定平台上的真实元素。 虚拟DOM与真实DOM的结构一样，是由一个个虚拟节点VNode组成的树形结构。 渲染器把虚拟DOM节点渲染为真实DOM节点的过程叫作挂载。
+- [VNode](/framework/vue3/vnode.md): VNode中的patchFlag用于标识那些是静态属性，那些是动态属性。以对应渲染器中的不同的patch策略
+- [Vue](/framework/vue3/vue.md)
+- [ES6](/javascript/es6/index.md)
+- [模块](/javascript/es6/module.md): 模块(Module)是自动运行在严格模式下并且没有办法退出运行的JavaScript代码。 模块的代码自动运行在严格模式下模块的顶部，this的值是undefined
+- [代理和反射](/javascript/es6/proxy.md): 代理(Proxy)是一种可以拦截并改变底层JavaScript引擎操作的包装器。 在ES6中数组被认为是奇异对象(exotic object) 调用new Proxy可创建目标(target)对象的代理，他虚拟化了目标，二者看起来功能一致。 代理可以拦截JavaScript引擎内部目标的底层对象操作，会触发对应的陷阱函数 反射API以Reflect对象的形式出现，对象中方法的默认特性与相同的底层操作一直，代理可以覆写这些操作，每个代理陷阱都对应一个命名和参数相同的Reflect方法
+- [Set和Map](/javascript/es6/set-map.md): 长久以来，数组Array一直是JavaScript中唯一的集合类型，但是由于是数值型索引而在使用上受限。对于非数值类型索引的集合，就是Set和Map。
+- [JavaScript](/javascript/index.md)
+- [JS拾遗](/javascript/omission.md)
+- [TypeScript](/javascript/ts.md)
+- [低代码](/low-code/index.md)
+- [Node内存管理和垃圾回收](/node/garbage-collection.md): 参考文章Node-内存管理和垃圾回收
+- [WebGL](/webgl/index.md): WebGL的渲染流程是一套将数据（几何与图像）高效转化为屏幕像素的精确程序。与Three.js等高级库为你封装细节不同，理解原生WebGL流程能让你真正掌握GPU渲染的核心机制。 下面这张流程图清晰地展示了从准备数据到像素上屏的完整过程，你可以结合它来理解后续的步骤分解： 流程步骤深度解析 第零步：初始化 获取Canvas的WebGL渲染上下文(gl)，它是所有后续API调用的入口。 第一步：准备几何数据（CPU → GPU） 在JavaScript中定义顶点数据（位置、颜色、纹理坐标等），然后通过gl.createBuffer()和gl.bufferData()在GPU显存中开辟空间并上传数据。这是WebGL高性能的关键——数据一旦上传至GPU，渲染时便无需CPU反复介入。 第二步：编写与编译着色器程序 这是WebGL的灵魂，你需要用GLSL编写两种着色器： 顶点着色器：处理每个顶点。其核心任务是执行模型视图投影变换，将3D顶点坐标转换到2D屏幕坐标（gl_Position）。片元着色器：处理每个像素（更准确说是“片元”）。它决定该像素的最终颜色（gl_FragColor），可以应用颜色、纹理、光照计算等。 编写完成后，需调用gl.compileShader()和gl.linkProgram()进行编译和链接，最终在GPU上创建一个可执行程序。 第三步：配置渲染管线状态 在发出绘制命令前，你需要告诉GPU如何理解数据和进行渲染： 关联数据与着色器：通过gl.vertexAttribPointer()等函数，指定GPU中缓冲区的数据如何对应到着色器中的attribute变量。设置纹理：如果需要贴图，需创建纹理对象、上传图片并设置采样参数。启用功能：明确开启所需功能，如深度测试(gl.enable(gl.DEPTH_TEST))和混合(gl.enable(gl.BLENDING))。 第四步：执行绘制命令 调用gl.drawArrays()或gl.drawElements()。这是唯一真正启动GPU渲染流程的命令。此命令一旦发出，之前设置的所有状态（数据、程序、纹理）将绑定在一起，GPU开始并行处理。 第五步：GPU固定管线执行（自动进行） 绘制调用触发后，GPU按照固定顺序高效执行（如图中灰色部分所示）： 顶点处理：并行执行顶点着色器，处理所有顶点。图元装配：将顶点连接成指定的点、线或三角形。光栅化：将矢量的几何图形转换为栅格化的片元（像素）。片元处理：并行执行片元着色器，计算每个片元颜色。测试与混合：依次进行模板测试、深度测试（决定片元前后遮挡）和颜色混合（处理透明度）。 第六步：呈现结果 最终像素被写入帧缓冲区，并显示在Canvas元素上。 与Three.js的对比理解 为了帮你更好地理解WebGL的抽象层次，这里将其与Three.js的关键概念对应起来： WebGL使用的是右手坐标系。
+- [性能优化](/webgl/optimization.md)
+- [Three.js](/webgl/three.md)
+- [RTC 架构与发布订阅](/webrtc/architecture.md): 同样是「多人音视频」，拓扑选错会让成本和体验同时崩掉。这一章讲清楚 Mesh / MCU / SFU 的差异、发布订阅模型如何映射到课堂角色，以及带宽到底怎么算。
+- [进房、连麦与白板协同](/webrtc/classroom.md): 前三章讲的是通用 WebRTC。这一章把它落到在线教育直播间的真实链路上：一次完整的「进房 → 上课 → 连麦 → 切班 → 退房」，以及每一步容易出问题的地方。
+- [WebRTC 与实时互动课堂：专栏导读](/webrtc/index.md): 一套面向「在线教育直播间」的 WebRTC 知识地图。既不满足于「会调 SDK」，也不陷入协议细节无法落地——每一章都对应到真实项目里的模块与故障场景。
+- [媒体采集与设备管理](/webrtc/media.md): 采集是整条实时链路的源头。源头参数错了，后面的编码、传输、渲染再优化也救不回来：分辨率开太高导致上行拥塞、采样率不匹配导致变声、轨道结束后没有重建导致「有画面没声音」。
+- [信令、SDP 与 ICE](/webrtc/signaling.md): WebRTC 规范里没有信令。它只规定了两个端点如何用一个叫 RTCPeerConnection 的对象协商媒体、建立加密通道，至于 SDP 和候选地址怎么交换，留给业务自己实现。在线教育里，这根「信令线」还额外承担了举手、上台、翻页、板书、上下课——所以它往往比媒体链路更容易出问题。
+- [排障手册与高频问题](/webrtc/troubleshooting.md): 实时音视频的故障有个特点：症状相同，根因可能在不同层。「学生看不到老师」可能是权限、采集、发布、订阅、播放、渲染中的任何一环。这一章给出一套可复用的排查顺序，以及课堂场景的高频问题清单。
+- [弱网对抗与质量指标](/webrtc/weak-network.md): 实时音视频的体验天花板不是「网络好的时候多清晰」，而是「网络差的时候还能不能上课」。这一章先把「差」量化，再讲每一层各用什么机制兜底。
+
+## 计算机科学
+
+- [函数式编程](/advance/functional.md): 虽然JavaScript是一门面向对象的编程语言（确切的说是基于原型)，但是也拥有很多函数式语言的特性，例如Lambda表达式、闭包和高阶函数等。 函数式编程是一种典型的编程范型（编程范式、程序设计法，programming paradigm）。常见的编程范型有函数式编程、面向对象编程、指令式编程等
+- [设计模式](/advance/patterns.md): 设计模式由GoF在《设计模式：可复用面向对象软件的基础》一书在中提出。是一套被反复使用、多数人知晓的、经过分类编目的、代码设计经验的总结。是对被用来在特定场景下解决一般设计问题的类和相互通信的对象的描述。 在《设计模式：可复用面向对象软件的基础》一书中提出了23中设计模式，按照模式的目的可以分为以下三类： 创建型，用于描述怎样创建对象，主要特点是将对象的创建与使用分离，包括工厂模式、抽象工厂模式、建造者模式、单例模式和原型模式5种结构型，用于描述如何将类或对象按某种布局组成更大的结构，包括适配器模式，装饰器模式，代理模式，外观模式，桥接模式，组合模式和享元模式7种行为型，用于描述类或对象之间怎样相互协作共同完成单个对象都无法单独完成的任务，以及怎样分配职责。包括策略模式，模板方法模式，发布订阅模式，迭代器模式，职责链模式，命令模式，备忘录模式，状态模式，访问者模式，中介者模式，解释器模式
+- [数据结构与算法](/advance/algorithm.md)
+- [LeetCode](/advance/leet-code.md)
+- [领域驱动设计DDD](/architecture/ddd.md): 领域驱动设计作为一个针对大型复杂业务系统的领域建模方法体系，它通过面向领域的思维方式，将要解决的业务概念和业务规则等内容提炼为领域知识，然后借由不同的建模范式将这些领域知识抽象为能够反映真实世界的领域模型。 领域驱动设计包括战略设计和战术设计两个阶段。
+- [领域特定语言](/architecture/dsl.md): 参考自(https://zhuanlan.zhihu.com/p/107947462)[https://zhuanlan.zhihu.com/p/107947462] DSL 即Domain Specific Language，领域特定语言是一种为特定领域设计的，具有受限表达性的编程语言。 编程语言的发展其实是一个不断抽象的过程，比如从机器语言到汇编语言然后到C之类的高级语言。汇编语言通过助记符代替机器指令操作码，极大的增强了机器语言的可读性和可维护性，但本质上仍是一门面向处理器和寄存器等硬件系统的低级编程语言。高级语言以上层抽象的语句(流程控制、循环等)和数据结构等更趋近自然语言和数学公式的方式解决了这个问题，脱离了对机器指令集的直接关联，大大提升了程序开发的效率。 但在高级语言层面，抽象带来的效率提升似乎有了天花板。无论是从C到Java，抑或是各种编程范式下衍生的抽象度更高的编程语言，解决的都是通用编程问题，它们都有充分的过程抽象和数据抽象，导致大量的概念产生，进而影响了编程效率。 而在一些专有领域的任务处理上其实不需要那么多语言特性，DSL就是在这种矛盾中产生的解决方案。它是为了解决特定任务的语言工具，比如文档编写有markdown，字符串匹配有RegExp，任务控制有 make、gradle，数据查找有SQL，Web样式编码有CSS等等。本质是通过限定问题域边界，从而锁定复杂度，提高编程效率。 DSL有两种不同类型：外部DSL和内部DSL。
+- [整洁架构](/architecture/index.md): 《架构整洁之道》读书笔记
+- [编译原理](/cs/compiler.md): 《编译系统透视：图解编译原理》读书笔记
+- [程序是怎样跑起来的](/cs/program.md): 《程序是怎样跑起来的》读书笔记
+- [HTTP缓存](/network/caching.md): Web缓存通过复用以前获取的资源，减少等待时间和网络流量，减少了显示资源表示形式所需的时间，可以显著提高网站和应用程序的性能。通过使用HTTP缓存，可以使网站的响应更加敏捷。 但是，缓存也需要合理配置，因为并不是所有资源都是永久不变的。重要的是，对一个资源的缓存应截止到其下一次发生改变（即不能缓存过期的资源）。 缓存可分为私有与共享缓存两类： 共享缓存存储的响应能够被多个用户使用，例如网关缓存、CDN、反向代理缓存和负载均衡器等。私有缓存只能用于单个用户，例如浏览器缓存(Brower Caching)。 HTTP缓存只应该缓存GET请求，因为其是幂等的。
+- [HTTP基础](/network/http.md)
+
+## 人工智能
+
+- [Agent 设计模式](/ai/agent/index.md): 黄佳《Agent 设计模式：图解可复用智能体架构》读书笔记。
+- [从结构到智能：设计模式的世纪旅程](/ai/agent/part1a-structure-to-intelligence.md)
+- [从模式到意图：软件工程的范式迁移](/ai/agent/part1b-from-pattern-to-intent.md): 在传统软件工程领域，人们依赖「模式」来应对复杂性。然而在 Agent 时代，模式只能告诉我们「怎么做」，而意图才能回答「为什么做」这一更本质的问题。本章回顾了几十年来软件工程的三条关键范式迁移——函数与流、分布式解耦、软件 2.0——它们共同为 Agent 的登场铺垫了地基。
+- [从设计到演化，欢迎来到 Agent 时代](/ai/agent/part1c-agent-era.md): 当我们把 LLM 引入架构核心时，奇点已然临近。软件不再仅仅是对人类指令的响应（response），而是开始展现出意图和自主性（agency）： 它不再是被动等待调用的工具，而是主动感知环境的观察者；它不再是无状态的函数，而是拥有记忆与身份的实体；它不再是孤立的计算节点，而是能够协作的社会成员。 我们不再是在「设计（design）」一个系统，而是在「培育（cultivate）」一个物种。
+- [第 4 章 感知模式：系统与世界的接口层](/ai/agent/part2-perception.md): Broadbent 在《知觉与沟通》里提出一个关键洞见：注意机制使模型能够聚焦于输入序列中的关键部分。Transformer 架构里的 Attention Is All You Need，其实就是这句话的技术实现。 感知模式解决的是：Agent 如何从噪声世界里提取对当前任务有意义的信号。当输入不再是单个 API 响应，而是网页、PDF、截图、视频等多源异构数据时，"先接收再处理"的线性模式已经失效。 本章拆解三个核心模式：
+- [第 5 章 记忆模式：让 Agent 真正拥有"脑子"](/ai/agent/part3-memory.md): "LLM 是无状态的纯函数，Agent 的'记忆'必须显式地构建起来。记忆模式解决的是：Agent 如何记住该记住的、忘掉该忘掉的、在合适的时刻取出合适的。" Agent 的"记忆"不是在模型内部（模型本身不存储任何东西），而是显式地构建在模型外部的上下文工程（Context Engineering） 之上。本章拆解三种核心记忆模式，它们共同构成了 Agent 的"脑子"：
+- [第 6 章 推理模式：让 Agent 真的"动脑子"](/ai/agent/part4-reasoning.md): "让模型一步步想"不只是一种 Prompt 技巧，而是一套可以系统拆解、组合、优化的推理架构。推理模式解决的是Agent 如何把一个大问题拆成可执行的子问题，以及如何判断拆分/组合的时机。 本章拆解四种核心推理模式，它们共同构成了 Agent 的"思维工具箱"：
+- [第 7 章 行动模式：让 Agent 真的"动手做事"](/ai/agent/part5-action.md): "推理停在纸面就是空想，行动才让 Agent 成为 Agent。行动模式解决的是：Agent 什么时候该想、什么时候该做、做坏了怎么重来。" Agent 的行动不是一句 doSomething() 调用那么简单。它要面对三个根本性挑战： 环境是动态的——你写的代码里没有 npm install 的超时、API 的 429、用户中途改主意信息是不完整的——你不知道 API 具体要传哪些参数，得先查一下代价是真实的——每多一次 LLM 调用都是成本，每多一轮重试都是时间 本章拆解四种行动模式，它们的演进方向清晰可见：从"贪心迭代"到"先规划再执行"，再到"动态编排"，最后走向"自我进化"。
+- [第 8 章 反思模式：让 Agent 真的"吃一堑长一智"](/ai/agent/part6-reflection.md): "一个 Agent 犯了错，改完继续犯错——这不是 Agent，这是脚本。反思模式解决的是：Agent 如何感知自己的局限、从失败中学习、并把学习结果沉淀成下一次不会再犯的东西。" 如果说记忆模式让 Agent "记住了过去"，推理模式让 Agent "能思考当下"，行动模式让 Agent "能动手做事"，那么反思模式让 Agent "能改进自己"。这是从"执行体"到"学习体"的质变。
+- [第 9 章 协作模式：多个 Agent，如何分工、沟通、共存](/ai/agent/part7-collaboration.md): "多 Agent 的力量不在于单体有多聪明，而在于如何分工协作。协作模式解决的是：N 个 Agent 组成团队时，谁说了算、谁做什么、信息怎么流动、冲突怎么处理。" 2023 年 3 月 14 日 OpenAI 发布 GPT-4。就在当天，一位研究员发了一条推文："如果我们让多个 GPT-4 实例相互对话，又会发生什么呢？"48 小时后，AutoGPT 诞生了。紧随其后，BabyAGI、AgentGPT、SuperAGI 等项目如雨后春笋般涌现——人们突然意识到：真正的力量并不在于单体 Agent 有多聪明，而在于多个 Agent 如何协同工作。 本章拆解四种协作模式，它们按集中程度从高到低排列：
+- [Agent 工程原理：先手写 Harness，再读懂 DeepSeek Harness](/ai/harness/index.md): 一句话问题：一个只会预测下一个 token 的模型，怎样被组织成「能可靠完成工作」的系统？本笔记系列基于 DeepSeek Harness（dsh）配套课程扩写：Part I 脱离框架手写一个 315 行的传统 harness MVP，Part II 带着 Part I 归纳出的问题清单精读 dsh 的架构与源码。规模：2 部分 · 24 课 · 1 个可运行 MVP（源码在 dsh 仓库 dsh-agent-course/mvp/，见第 6 节）· 1 个结业项目。
+- [01 · 从概率模型到行动者：为什么一次 complete() 不够](/ai/harness/01-from-model-to-actor.md): 一句话结论：complete() 返回的只是「关于动作的文本」；从意图到动作之间，必须由宿主补上执行、状态、终止与校验这四件事。 定位：Part I · 基础（Prompt 与 Context 的物理学前提） 关联缺陷：D1（只有模型意图，没有宿主执行）→ Part II 第 18 / 19 课 前置：课程总览 ｜ 下一课：第 02 课 · Tool Calling 的真相
+- [02 · Tool Calling 的真相：意图、契约、执行三者分离](/ai/harness/02-tool-calling.md): 一句话结论：模型只负责产出 { name, arguments } 这一结构化意图；校验、授权、执行、回填全部是宿主的事。 定位：Part I · Prompt × Harness 的边界 关联缺陷：P5 的前置——校验只到类型，无权限、无作用域、无信任标记 → Part II 第 18 / 19 / 23 课 前置：第 01 课 · 从概率模型到行动者 ｜ 下一课：第 03 课 · ReAct 与终止判据
+- [03 · ReAct 与终止判据：交付传统 harness MVP v1](/ai/harness/03-react-and-termination.md): 一句话结论：循环的价值在于让观察进入下一步条件，而循环的安全在于终止判据必须由宿主或外部检查器给出，不能听信模型的「我做完了」。 定位：Part I · Loop 的核心 关联缺陷：D2（无宿主预算）、D3（单函数五职责）→ Part II 第 17 / 22 课 前置：第 02 课 · Tool Calling 的真相 ｜ 下一课：第 04 课 · 提示词的信息架构 本课交付物：一个能跑通任务的传统 harness MVP v1。
+- [04 · 提示词的信息架构：角色、指令高度与顺序效应](/ai/harness/04-prompt-architecture.md): 一句话结论：消息角色只是注意力上的优先级近似，不是权限隔离；提示词真正需要的是可注册、可排序、可覆盖、可卸载的分段结构。 定位：Part I · Prompt 关联缺陷：D4（提示词是模板字符串）→ Part II 第 20 课 前置：第 03 课 · ReAct 与终止判据 ｜ 下一课：第 05 课 · 推理引导与结构化输出
+- [05 · 推理引导与结构化输出：软约束与硬约束](/ai/harness/05-reasoning-and-structured-output.md): 一句话结论：「请只输出 JSON」是请求，「解码时屏蔽非法 token」是保证；两者相差一整个执行层，失败处理也完全不同。 定位：Part I · Prompt × Loop（可校验域） 关联缺陷：D7 的前奏——校验失败后不回填配对消息，日志与请求从此对不上 → Part II 第 18 / 20 课 前置：第 04 课 · 提示词的信息架构 ｜ 下一课：第 06 课 · 上下文的经济学与 Token 计量
+- [06 · 上下文的经济学与 Token 计量：为什么「给更多信息」会降低表现](/ai/harness/06-context-economics.md): 一句话结论：上下文是有限且边际收益递减的资源；不能计量，就无法压缩、无法定预算、无法解释成本异常。 定位：Part I · Context（含成本/延迟定量） 关联缺陷：D5（无计量、全量入窗）→ Part II 第 22 课 前置：第 05 课 · 推理引导与结构化输出 ｜ 下一课：第 07 课 · 上下文装配
+- [07 · 上下文装配：六类来源、静态/动态分离与溢出外置](/ai/harness/07-context-assembly.md): 一句话结论：上下文不是「越攒越长的数组」，而是每一步用日志、环境、策略与预算重新算出来的一次投影。定位：Part I · 四层位置：Context 关联缺陷：P1 / P2 的前置——装配逻辑内嵌主循环、没有段边界；本课还会提前预演 D6 前置：第 06 课 · 下一课：第 08 课 · 课程总览
+- [08 · 压缩、遗忘与隔离：长任务的三种续命术](/ai/harness/08-compaction-and-isolation.md): 一句话结论：压缩应该改「模型看得见什么」，而不是删「系统记得什么」；一旦两者混为一谈，你就永远回答不了「第 1 步它到底看到了什么」。定位：Part I · 四层位置：Context（本课制造全课最重要的反面证据） 关联缺陷：D6：压缩即删除，请求不可重建（并引出 P6 / P7） 前置：第 07 课 · 下一课：第 09 课 · 课程总览
+- [09 · 持久化、检查点与格式演进：状态到底是什么](/ai/harness/09-persistence-and-checkpoint.md): 一句话结论：状态不是「当前那个消息数组」，而是「全部不可变事件的折叠结果」；数组只是某个时刻的一个投影。定位：Part I · 四层位置：Context × Harness 关联缺陷：D7：消息数组即状态、无 seq、无法合并（→ P7） 前置：第 08 课 · 下一课：第 10 课 · 课程总览
+- [10 · 可靠性与信任边界：预算、重试、HITL 与最小权限](/ai/harness/10-reliability-and-trust.md): 一句话结论：可靠性不是「模型更听话」，而是四件宿主侧的事——把预算与验证写成可判定的 brief、按错误分类重试、把不可逆动作分级交回人类、把安全策略做成单调且顺序无关的合并。定位：Part I · 四层位置：Loop × Harness（含安全与信任边界） 关联缺陷：D8：guard 的 deny 被后续 handler 覆盖，越权写入成功（→ P8 / P1） 前置：第 09 课 · 下一课：第 11 课 · 课程总览
+- [11 · 流式、取消与一致性结算：中断时到底发生了什么](/ai/harness/11-streaming-and-cancellation.md): 一句话结论：取消不是「什么都没发生」，而是一串必须被结算的事实；系统要保证的不是「动作没发生」，而是「每个 tool call 都有配对结果，且状态不说谎」。定位：Part I · 四层位置：Loop × Context 关联缺陷：D7 的一个变体——中断后留下悬空 tool call，状态没有结算位（→ P7）；Part II 第 21 / 22 课 前置：第 10 课 · 下一课：第 12 课 · 课程总览
+- [12 · 可替换性、插件化与非确定性系统的评测：交付 MVP 终版与问题清单](/ai/harness/12-extensibility-and-eval.md): 一句话结论：插件化不是「把代码拆到不同文件」，而是「注册可逆、顺序可推导、能力可替换」；评测不是「跑通一次」，而是「验证世界，并报告分布」。定位：Part I · 四层位置：Harness（含评测方法） 关联缺陷：汇总 D1–D8 → P1–P10 架构问题清单，这是两部分的铰链 前置：第 11 课 · 下一课：第 13 课 · 课程总览
+- [13 · 从问题清单到 Cordis：Agent = Model + Harness 的总图](/ai/harness/13-from-problems-to-cordis.md): 一句话结论：P1–P10 不是十个互不相干的 bug，而是同一条缺失链的十个投影——只要补齐「服务有稳定名字 → 依赖可声明 → 加载顺序可推导 → 行为可挂到事件 → 挂载可撤销」，十条缺陷就能被压缩成一套可机械检查的结构。对照缺陷：P1–P10 全景（本课只建立映射；14–18 先解 P1/P3/P4/P5/P8，其余在 19–24 逐一收口）。本课修的是哪个 MVP 缺陷：本课不修单点，而是给全部十条缺陷建立「缺陷 → 机制 → 课程」的索引。其中 P1、P5 的修法从服务仓库起步，P4 从 inject 起步，P3 从 effect() 起步，P8 由单调 guard 收口。前置：第 12 课 · 可替换性、插件化与评测（P1–P10 清单的来源）｜总览：/ai/harness/｜下一课：14 · Plugin = Service / Context = 服务仓库
+- [14 · Plugin = Service / Context = 服务仓库](/ai/harness/14-plugin-as-service.md): 一句话结论：插件不是「在某处被 import 的模块」，而是向共享 context 贡献服务的对象；工具只认 ctx.tools 这个稳定 key，执行世界退化成可替换的 Provider。对照缺陷：P1（策略焊死）、P5（工具耦合执行世界）。本课修的是哪个 MVP 缺陷：主修 P5——MVP 的 runTool() 用 switch (call.name) 直接调本地 vfs，「工具」与「执行世界」是同一个函数；顺带为 P1 铺垫，把焊死在 stage1() 里的五个职责拆成可独立替换的服务。前置：13 · 从问题清单到 Cordis｜总览：/ai/harness/｜下一课：15 · inject 依赖门控
+- [15 · inject 依赖门控：加载顺序由依赖图推导](/ai/harness/15-inject-dependency-gating.md): 一句话结论：插件用 static inject 声明「我需要哪些服务」，框架把依赖不齐的插件留在 pending，齐备才激活；于是加载顺序是依赖图的拓扑序，而不是配置文件的行序。对照缺陷：P4（加载顺序靠手写数组，无依赖门控）。本课修的是哪个 MVP 缺陷：MVP 的 handlers 与 sections 都是手写数组，数组下标即语义；--stage 4 里 sections / handlers 靠下标决定行为，而第 10 课已经证明顺序能直接击穿安全边界（P8）。前置：14 · Plugin = Service / Context = 服务仓库｜总览：/ai/harness/｜下一课：16 · 注册是可逆 effect
+- [16 · 注册是可逆 effect：精确 disposer 与 HMR-safety](/ai/harness/16-reversible-effect.md): 一句话结论：每次注册都返回一个只撤销本次安装的 disposer；fiber 卸载时先等依赖它的 fiber 卸载完，再撤销自己的注册，而同一个 effect 内的清理按 LIFO 逆序执行。精确、逆序、幂等、可等待四条性质合起来，才让「热重载后世界还是原来那个世界」成为结构保证。对照缺陷：P3（卸载后幽灵注册），附带回应 P2（模板字符串提示段无法卸载）。本课修的是哪个 MVP 缺陷：MVP 的 uninstallNaive() 什么都不做，--stage 4 显示卸载前提示段=2、卸载后仍是 2（期望回到 1），且仍含 EXTRA 段=true。前置：15 · inject 依赖门控｜总览：/ai/harness/｜下一课：17 · Typed Events 与 waterfall
+- [17 · Typed Events 与 waterfall：让策略可组合](/ai/harness/17-typed-events-waterfall.md): 一句话结论：事件用 TypeScript 声明合并变成有类型的契约，五种派发模式让策略以监听器形式挂载；但 waterfall 的「后者可改写前者」只适合可协商策略，安全必须交给单调 guard。对照缺陷：P1（控制流焊死主循环，加一条策略改多处），并留下 P8（deny 被覆盖）的伏笔。本课修的是哪个 MVP 缺陷：MVP --stage 3 里新增一条策略需要改动 3 处——主循环的 if、handlers 数组、策略快照。前置：16 · 注册是可逆 effect｜总览：/ai/harness/｜下一课：18 · 工具执行四段管线与单调 guard
+- [18 · 工具执行四段管线与单调 guard](/ai/harness/18-tool-pipeline-guard.md): 一句话结论：管线把「可协商策略」交给 waterfall、把「不可覆盖的硬策略」交给 guard；guard 取第一个 denial，且位于审批之后、dispatch 之前，所以任何插件、任何顺序都无法放宽一个 deny。对照缺陷：P1（策略焊死）、P8（deny 被覆盖，越权写入成功）。本课修的是哪个 MVP 缺陷：MVP stage3() 让 readOnlyGuard → deny 被 autoApprove → allow 洗掉，report.txt 被写成——安全取决于策略在数组里的先后。前置：17 · Typed Events 与 waterfall｜总览：/ai/harness/｜下一课：19 · 能力缝隙三角色
+- [19 · 能力缝隙三角色与共享执行世界](/ai/harness/19-capability-seams.md): 一句话结论：一个能力之所以"可替换"，不是因为代码拆到了不同文件，而是因为契约（Definition）、实现（Provider）、使用方（Consumer）三个角色同时到位，并且文件系统与子进程共享同一个执行世界。对照缺陷：P5（工具直接耦合本地执行世界，换 Provider 要 fork 所有工具）本课修的是：MVP stage4() 里 3/3 个真实工具把本地 makeVfs() 直接写进执行体，把执行世界换成远程沙箱时需要改动全部工具。前置：第 18 课 · 工具四段管线与单调 guard ｜ 下一课：第 20 课 · 提示段与模型适配层
+- [20 · 提示段作为可组合程序；模型适配层与推理模型](/ai/harness/20-prompt-sections-and-adapter.md): 一句话结论：提示词不是一段模板字符串，而是"由注册产生、按确定性顺序装配、可整体撤销"的有序段集合；推理模型的 reasoning 轨迹则由适配层翻译成双轨流，文本归 durable 块所有。对照缺陷：P2（提示词是模板字符串）｜附带交付：推理模型适配层（第 01 课 effort 概念的落地）本课修的是：MVP --stage 4 中提示段靠字符串拼接，卸载后幽灵段仍在——卸载前提示段=2，卸载后=2、assemble() 仍含 EXTRA 段=true；renderSystem() 无法按段注册、排序、覆盖、卸载。前置：第 19 课 · 能力缝隙三角色 ｜ 下一课：第 21 课 · 日志即真相
+- [21 · 日志即真相：投影、surfaceOp 与格式迁移](/ai/harness/21-log-as-truth.md): 一句话结论：压缩的正确语义是"改 surface，不删日志"——日志只追加，送模历史与 UI 都是它的投影，审计则直接读日志本身。对照缺陷：P6（压缩即删除）、P7（消息数组即状态）本课修的是：MVP --stage 2 输出"被丢弃的消息=N 条，无任何日志可查"；session.json 被覆盖写回、压缩前版本已丢失；fork 出来的分支"无共同祖先 seq"。前置：第 20 课 · 提示段与模型适配层 ｜ 下一课：第 22 课 · 主循环与 Token 计量
+- [22 · 主循环 turn/step 状态机与 Token 计量](/ai/harness/22-agent-loop-and-token-meter.md): 一句话结论：主循环用 kick / turn / preStep / step 四层结构把"驱动、回合、准入、请求"分开，所有跨层策略集中挂在 agent/pre-step waterfall；而成本没有单一上限常量，由 TokenMeasurement 在某个 logRevision 上给出可复现的压力快照。对照缺陷：P1（策略焊死主循环）、D5（无计量、全量入窗）｜附带交付：Token 计量与成本/延迟本课修的是：MVP stage1() 单函数五职责，没有宿主预算，runaway 只能靠测试代码 < 12 硬截断；第 06 课的 len/4 估算器只给一个数，既不区分基线，也不支持增量。前置：第 21 课 · 日志即真相 ｜ 下一课：第 23 课 · 组合部署与信任边界
+- [23 · 组合部署与信任边界](/ai/harness/23-composition-and-trust.md): 一句话结论：同一套运行时的多种交付形态靠 profile / bundle / patch 三层叠出来，而不是靠 if；安全靠凭证引用、两个正交旋钮、沙箱隔离与单调 guard 四层共同构成，任何单独一层都不是防线。对照缺陷：P9（配置散落、靠 if 分支）、D8/P8（策略可被洗掉）｜附带交付：安全与信任边界本课修的是：MVP stage3() 把运行形态硬编码在函数里，deny 规则在装配过程中被洗掉，越权写入成功。前置：第 22 课 · 主循环与 Token 计量 ｜ 下一课：第 24 课 · 不变量与回归
+- [24 · 不变量前移、评测与回归：端到端对照与结业项目](/ai/harness/24-invariants-and-regression.md): 一句话结论：能静态判定的不变量交给类型、生成文件、静态门禁与启动诊断，只有涉外部时序的才留在运行时；"改完没改坏"必须靠真实入口、世界验证与回归测试证明，而不是问模型"你做完了吗"。对照缺陷：P10（不变量只靠运行时约定）｜附带交付：非确定性系统的评测方法本课修的是：MVP 全阶段的不变量都靠约定——第 12 课的 eval-mvp.mjs 甚至是一个外挂脚本，删掉它，没有任何机制会变红。前置：第 23 课 · 组合部署与信任边界 ｜ 回链：第 13 课 · 从问题清单到 Cordis ｜ 课程总览
+- [附 · Agnes Harness 速读：为 FDE 而生的插件化 Agent 运行时](/ai/harness/agnes-harness.md): 一句话结论：Agnes Harness（AGH）把「每个客户现场都不一样的那部分差异」做成可安装、可版本化、可审阅的插件，再用一套常驻运行时负责执行、授权、记录与恢复，让一次交付能成为下一次交付的底座。性质声明：AGH 是 Agnes AI 团队开源的另一套 harness，与前 24 课的 DeepSeek Harness（dsh）不是同一个项目。本文是「Agent 工程原理」系列的外部参照篇，只做项目综述与架构导读，不逐行精读源码；所有数字与结论以官方仓库、官方文档与公开榜单的最新数据为准。版本坐标：pre-alpha 开发者预览 · Apache-2.0 · 运行时 Node.js ≥ 24.10 / pnpm 10.34.5 · 须从源码构建。API、配置与插件接口仍在演进，可能出现破坏兼容性的变更。总览：/ai/harness/｜对照系列：13 · 从问题清单到 Cordis
+- [机器学习](/ai/ml/index.md)
+- [MCP](/ai/mcp/index.md)
+- [跨学科视角下的 AI：知识从哪儿来，又流向哪儿](/ai/interdisciplinary-ai.md): 一句话结论：AI 从来不是单一学科的产物，而是数学、物理、认知科学、神经科学、语言学、经济学、生物学等多门学科在同一批问题上的交汇。理解 AI 的跨学科性，关键是分清两个方向——「从别处借机制」（统计力学→扩散模型、视觉皮层→CNN、因果推断→可解释性）和**「向外输出工具」**（AlphaFold 改写生物学、LLM 改写语言学与社会科学）。只谈前者会把它当应用堆叠，只谈后者会忽略它的能力边界来自哪。 跨学科不是给 AI 贴一堆学科标签，而是回答三个具体问题：某个能力借自哪门学科、借的是隐喻还是可计算机制、这个机制在原学科成立的前提在 AI 里是否还成立。下面按「底层语言 → 心智与大脑 → 社会与行为 → 科学发现 → 前沿争议」五层展开。
+- [给大模型装知识：从 RAG 到 LLM Wiki 再到本体论](/ai/rag-wiki-ontology.md): 一句话结论：三者是同一条「知识表达力」光谱上的不同档位——RAG 检索文本片段，LLM Wiki 检索结构化条目与关联，本体论用形式化约束定义意义本身。选哪一档不是越高级越好，而是取决于你的问题是「找得到」「连得起来」还是「推得动」。
+- [本体驱动的AI大模型：读书笔记导读](/ai/ontology-llm/index.md): 曹洪伟《本体驱动的AI大模型：方法与实践》，机械工业出版社 2026-08，ISBN 9787111817062。 本专栏按原书 15 章、79 节、241 个最小单位逐条建账，目标是回答一个问题：在大模型系统里，本体论到底解决什么、怎么落地、代价是什么。 当前状态：骨架已就位，内容待补。小节内容以你本人合法提供的已购原文与划线为准；公开可见的前言、对谈与书评先行填入，所有引文均标注来源，不把推演伪装成原文。
+- [第 1 章 全面了解本体论](/ai/ontology-llm/01-introduction-to-ontology.md): 定位：第1部分 · 理论基础 ｜ 前置：导读 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 2 章 本体与大模型融合的理论基础](/ai/ontology-llm/02-foundations-of-integration.md): 定位：第1部分 · 理论基础 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 3 章 本体增强大模型中的关键技术](/ai/ontology-llm/03-key-techniques.md): 定位：第1部分 · 理论基础 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 4 章 大模型辅助的本体构建](/ai/ontology-llm/04-llm-assisted-ontology-engineering.md): 定位：第2部分 · 工程实践 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 5 章 本体与大模型的集成方法](/ai/ontology-llm/05-integration-methods.md): 定位：第2部分 · 工程实践 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 6 章 本体增强大模型应用中的数据处理](/ai/ontology-llm/06-data-processing.md): 定位：第2部分 · 工程实践 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 7 章 本体与大模型的联合训练与推理](/ai/ontology-llm/07-joint-training-and-reasoning.md): 定位：第2部分 · 工程实践 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 8 章 本体论在自然语言处理中的应用](/ai/ontology-llm/08-nlp-applications.md): 定位：第3部分 · 任务应用 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 9 章 本体增强的多模态技术](/ai/ontology-llm/09-multimodal-techniques.md): 定位：第3部分 · 任务应用 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 10 章 本体增强的RAG技术](/ai/ontology-llm/10-ontology-enhanced-rag.md): 定位：第3部分 · 任务应用 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 11 章 本体增强的Agent技术](/ai/ontology-llm/11-ontology-enhanced-agent.md): 定位：第4部分 · 场景实战 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 12 章 本体增强大模型的应用案例与实践](/ai/ontology-llm/12-case-studies-and-practice.md): 定位：第4部分 · 场景实战 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 13 章 本体与大模型协同的实施路径与最佳实践](/ai/ontology-llm/13-implementation-and-best-practices.md): 定位：第5部分 · 实施与治理 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 14 章 本体增强大模型的伦理风险与安全防控](/ai/ontology-llm/14-ethics-risk-and-security.md): 定位：第5部分 · 实施与治理 ｜ 前置：上一章 ｜ 下一章：下一章 一句话结论：【待补】
+- [第 15 章 挑战与展望](/ai/ontology-llm/15-challenges-and-outlook.md): 定位：第5部分 · 实施与治理 ｜ 前置：上一章 ｜ 下一章：返回导读 一句话结论：【待补】
+- [幻觉检测：从信号来源到线上门禁](/ai/hallucination-detection.md): 一句话结论：幻觉检测的本质是「给一句断言找证据」——要么去外部找证据（上下文、知识库、检索结果、工具日志），要么去模型内部找不确定信号（采样、logprob、隐状态）。这两类信号的盲区互补，所以生产系统通常是组合拳，而不是挑一个「最准的检测器」。
+- [生成式 UI：让 Agent 交付界面，而不只是文字](/ai/generative-ui.md): 一句话结论：生成式 UI（Generative UI）不是让模型随意生成网页，而是让 Agent 在宿主约束下选择、组合或构建可交互界面，再由宿主完成校验、渲染、授权和状态管理。本文以 2026 年 11 月的 A2UI、AG-UI 与 MCP Apps 官方文档为事实基线。协议和客户端支持仍在演进，生产接入前应重新核对版本与能力矩阵。
+- [TS/JS 智能体框架选型：6 家横评与场景速查](/ai/agent-frameworks-comparison.md): 一句话结论：没有「最好」的框架，只有「最省事」与「最可控」的取舍。前端全栈交付看 Vercel AI SDK / Mastra，长运行与可恢复状态看 LangGraph.js / Mastra，自建可控编码 Agent 看 pi。事实基线为 2026-11-29 的官方文档与 GitHub / npm 一手元数据；star 数只反映关注度，不参与选型。
+- [OpenMAIC 源码实战：从建课工作流到 DSL 契约与 WorkBuddy 接入](/ai/openmaic-classroom.md): 一句话结论：OpenMAIC 的核心不是「把主题变成幻灯片」，而是把一次长时生成的课堂，收敛成一份可校验、可持久化、可离线再生产的 DSL 文档（Stage + Scene[]）；理解它就抓住两条主线——服务端的 lease 租约状态机，和 @openmaic/dsl 的纯契约防线。事实基线为 2026-12-02 源码核对：OpenMAIC 1.5.0、@openmaic/dsl 0.13.0、DSL_VERSION=0.3.0、RUNTIME_DSL_VERSION=0.1.0。版本和 API 仍在演进，接入生产前重新核对。
+- [AI编码工具](/ai/vibe/index.md)

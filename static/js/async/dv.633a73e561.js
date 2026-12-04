@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunknote=self.rspackChunknote||[]).push([["dv"],{Xw(e,r,s){var c=s.r("RJ");s.r("PU"),s.d(r,{createArchitectureServices:()=>c.S})}}]);

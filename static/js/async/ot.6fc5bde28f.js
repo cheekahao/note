@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunknote=self.rspackChunknote||[]).push([["ot"],{O7(e,r,s){var t=s.r("lf");s.r("PU"),s.d(r,{createPacketServices:()=>t.$})}}]);
