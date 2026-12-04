@@ -20,7 +20,7 @@ export default defineConfig({
             },
         ],
         footer: {
-            message: 'Copyright © 2024 Cheeka Hao',
+            message: 'Copyright © 2026 Cheeka Hao',
         },
         // 导航栏和侧边栏将通过 _meta.json 文件自动生成
     },

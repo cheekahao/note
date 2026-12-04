@@ -56,7 +56,8 @@ export interface RollupBuild {
 
 ```mermaid
 flowchart TB
-    A("generate(output)") --> B("getOutputOptionsAndPluginDriver") --> C("new Bundle()") --> D("bundle.generate(isWrite)")  --> E{isWrite} --是--> F("Object.values(generated)\n.map(chunk => writeOutputFile(chunk, outputOptions))") --writeBundle--> G("createOutput(generated)")
+    A("generate(output)") --> B("getOutputOptionsAndPluginDriver") --> C("new Bundle()") --> D("bundle.generate(isWrite)") --> E{"isWrite"}
+    E --是--> F("Object.values(generated)<br/>.map(chunk =><br/>writeOutputFile(chunk, outputOptions))") --writeBundle--> G("createOutput(generated)")
     E --否--> G
 ```
 

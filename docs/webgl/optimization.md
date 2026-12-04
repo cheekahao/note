@@ -8,21 +8,23 @@
 
 ```mermaid
 flowchart TD
-    A[WebGL渲染帧] --> B{主线程 CPU 工作}
-    
-    B --> B1[JS逻辑与计算<br>（动画, 物理, 场景更新）]
-    B --> B2[WebGL API 调用<br>（gl.command）]
-    B --> B3[资源管理与数据传输<br>（创建/更新缓冲区、纹理）]
-    B --> B4[驱动层开销<br>（验证、状态管理）]
-    
-    B1 & B2 & B3 & B4 --> C[CPU 瓶颈根源]
-    
-    C --> D[JS 到 Native 的上下文切换]
-    C --> E[大量细碎的 API 调用]
-    C --> F[每帧的数据上传]
-    C --> G[复杂/阻塞的 JS 逻辑]
-    
-    D & E & F & G --> H{结果：主线程过载}
+    A[WebGL渲染帧] --> B{"主线程 CPU 工作"}
+
+    subgraph WORK["四类 CPU 工作"]
+        direction TB
+        B1["JS逻辑与计算<br/>动画 / 物理 / 场景更新"] --> B2["WebGL API 调用<br/>gl.command"] --> B3["资源管理与数据传输<br/>创建 / 更新缓冲区、纹理"] --> B4["驱动层开销<br/>验证 / 状态管理"]
+    end
+
+    B --> WORK
+    WORK --> C[CPU 瓶颈根源]
+
+    subgraph ROOT["四种瓶颈根源"]
+        direction TB
+        D["JS 到 Native 的上下文切换"] --> E["大量细碎的 API 调用"] --> F["每帧的数据上传"] --> G["复杂 / 阻塞的 JS 逻辑"]
+    end
+
+    C --> ROOT
+    ROOT --> H{"结果：主线程过载"}
     H --> I[GPU 空闲等待]
     H --> J[帧率下降或卡顿]
 ```

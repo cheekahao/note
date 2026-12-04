@@ -7,11 +7,13 @@
 ```mermaid
 flowchart TB
     subgraph Mesh["Mesh：端到端全互联"]
+        direction TB
         M1((A)) --- M2((B))
         M2 --- M3((C))
         M3 --- M1
     end
     subgraph MCU["MCU：服务器混流"]
+        direction TB
         C1((A)) --> CU["混流服务器"]
         C2((B)) --> CU
         C3((C)) --> CU
@@ -20,6 +22,7 @@ flowchart TB
         CU --> C6((C))
     end
     subgraph SFU["SFU：服务器选择性转发"]
+        direction TB
         S1((A)) --> SF["转发服务器"]
         S2((B)) --> SF
         S3((C)) --> SF
@@ -27,6 +30,7 @@ flowchart TB
         SF --> S5((B))
         SF --> S6((C))
     end
+    Mesh ~~~ MCU ~~~ SFU
 ```
 
 | 维度 | Mesh | MCU | SFU |
