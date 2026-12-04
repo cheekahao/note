@@ -9,87 +9,69 @@
         "activeMatch": "^/(javascript|framework|fe|engineering|webgl|low-code|node|electron|webrtc)/|^/advance/(micro-frontends|reactive-programming)",
         "items": [
             {
-                "text": "前端",
+                "text": "JavaScript",
                 "link": "/javascript/",
-                "items": [
-                    {
-                        "text": "JavaScript",
-                        "link": "/javascript/",
-                        "activeMatch": "^/javascript/"
-                    },
-                    {
-                        "text": "Vue3",
-                        "link": "/framework/vue3/",
-                        "activeMatch": "^/framework/vue3/"
-                    },
-                    {
-                        "text": "React",
-                        "link": "/framework/react/",
-                        "activeMatch": "^/framework/react/"
-                    },
-                    {
-                        "text": "工程化",
-                        "link": "/engineering/",
-                        "activeMatch": "^/engineering/"
-                    },
-                    {
-                        "text": "前端性能",
-                        "link": "/fe/performance",
-                        "activeMatch": "^/fe/performance"
-                    },
-                    {
-                        "text": "CSS",
-                        "link": "/fe/css",
-                        "activeMatch": "^/fe/css"
-                    },
-                    {
-                        "text": "WebGL",
-                        "link": "/webgl/",
-                        "activeMatch": "^/webgl/"
-                    },
-                    {
-                        "text": "低代码",
-                        "link": "/low-code/",
-                        "activeMatch": "^/low-code/"
-                    },
-                    {
-                        "text": "微前端",
-                        "link": "/advance/micro-frontends",
-                        "activeMatch": "^/advance/micro-frontends"
-                    }
-                ]
+                "activeMatch": "^/javascript/"
             },
             {
-                "text": "后端",
+                "text": "Vue3",
+                "link": "/framework/vue3/",
+                "activeMatch": "^/framework/vue3/"
+            },
+            {
+                "text": "React",
+                "link": "/framework/react/",
+                "activeMatch": "^/framework/react/"
+            },
+            {
+                "text": "工程化",
+                "link": "/engineering/",
+                "activeMatch": "^/engineering/"
+            },
+            {
+                "text": "前端性能",
+                "link": "/fe/performance",
+                "activeMatch": "^/fe/performance"
+            },
+            {
+                "text": "CSS",
+                "link": "/fe/css",
+                "activeMatch": "^/fe/css"
+            },
+            {
+                "text": "WebGL",
+                "link": "/webgl/",
+                "activeMatch": "^/webgl/"
+            },
+            {
+                "text": "低代码",
+                "link": "/low-code/",
+                "activeMatch": "^/low-code/"
+            },
+            {
+                "text": "微前端",
+                "link": "/advance/micro-frontends",
+                "activeMatch": "^/advance/micro-frontends"
+            },
+            {
+                "text": "Node.js",
                 "link": "/node/garbage-collection",
-                "items": [
-                    {
-                        "text": "Node.js",
-                        "link": "/node/garbage-collection",
-                        "activeMatch": "^/node/"
-                    },
-                    {
-                        "text": "响应式编程",
-                        "link": "/advance/reactive-programming",
-                        "activeMatch": "^/advance/reactive-programming"
-                    }
-                ]
+                "activeMatch": "^/node/"
             },
             {
-                "text": "客户端",
+                "text": "响应式编程",
+                "link": "/advance/reactive-programming",
+                "activeMatch": "^/advance/reactive-programming"
+            },
+            {
+                "text": "Electron",
                 "link": "/electron/",
-                "items": [
-                    {
-                        "text": "Electron",
-                        "link": "/electron/",
-                        "activeMatch": "^/electron/"
-                    },
-                    {
-                        "text": "实时音视频",
-                        "link": "/webrtc/",
-                        "activeMatch": "^/webrtc/"
-                    }
-                ]
+                "activeMatch": "^/electron/"
+            },
+            {
+                "text": "实时音视频",
+                "link": "/webrtc/",
+                "activeMatch": "^/webrtc/"
             }
         ]
     },
@@ -98,64 +80,40 @@
         "activeMatch": "^/(cs|architecture|network)/|^/advance/(algorithm|leet-code|patterns|functional)",
         "items": [
             {
-                "text": "语言与运行时",
-                "link": "/cs/program",
-                "items": [
-                    {
-                        "text": "程序是怎么跑起来的",
-                        "link": "/cs/program"
-                    },
-                    {
-                        "text": "编译原理",
-                        "link": "/cs/compiler"
-                    }
-                ]
+                "text": "程序是怎么跑起来的",
+                "link": "/cs/program"
             },
             {
-                "text": "数据结构与算法",
-                "link": "/advance/algorithm",
-                "items": [
-                    {
-                        "text": "数据结构",
-                        "link": "/advance/algorithm"
-                    },
-                    {
-                        "text": "算法",
-                        "link": "/advance/leet-code"
-                    }
-                ]
+                "text": "编译原理",
+                "link": "/cs/compiler"
             },
             {
-                "text": "网络",
-                "link": "/network/http",
-                "items": [
-                    {
-                        "text": "网络与 HTTP",
-                        "link": "/network/http"
-                    },
-                    {
-                        "text": "HTTP 缓存",
-                        "link": "/network/caching"
-                    }
-                ]
+                "text": "数据结构",
+                "link": "/advance/algorithm"
             },
             {
-                "text": "架构与范式",
-                "link": "/architecture/",
-                "items": [
-                    {
-                        "text": "设计模式",
-                        "link": "/advance/patterns"
-                    },
-                    {
-                        "text": "函数式编程",
-                        "link": "/advance/functional"
-                    },
-                    {
-                        "text": "软件架构",
-                        "link": "/architecture/"
-                    }
-                ]
+                "text": "算法",
+                "link": "/advance/leet-code"
+            },
+            {
+                "text": "网络与 HTTP",
+                "link": "/network/http"
+            },
+            {
+                "text": "HTTP 缓存",
+                "link": "/network/caching"
+            },
+            {
+                "text": "设计模式",
+                "link": "/advance/patterns"
+            },
+            {
+                "text": "函数式编程",
+                "link": "/advance/functional"
+            },
+            {
+                "text": "软件架构",
+                "link": "/architecture/"
             }
         ]
     },
@@ -164,72 +122,59 @@
         "activeMatch": "^/ai/",
         "items": [
             {
-                "text": "Agent 工程",
+                "text": "Agent设计模式",
                 "link": "/ai/agent/",
-                "items": [
-                    {
-                        "text": "Agent设计模式",
-                        "link": "/ai/agent/"
-                    },
-                    {
-                        "text": "Agent Harness 原理",
-                        "link": "/ai/harness/"
-                    },
-                    {
-                        "text": "Agent框架选型",
-                        "link": "/ai/agent-frameworks-comparison"
-                    }
-                ]
+                "activeMatch": "^/ai/agent/"
             },
             {
-                "text": "知识工程",
+                "text": "Agent Harness 原理",
+                "link": "/ai/harness/",
+                "activeMatch": "^/ai/harness/"
+            },
+            {
+                "text": "Agent框架选型",
+                "link": "/ai/agent-frameworks-comparison",
+                "activeMatch": "^/ai/agent-frameworks-comparison"
+            },
+            {
+                "text": "RAG与知识工程",
                 "link": "/ai/rag-wiki-ontology",
-                "items": [
-                    {
-                        "text": "RAG与知识工程",
-                        "link": "/ai/rag-wiki-ontology"
-                    },
-                    {
-                        "text": "幻觉检测",
-                        "link": "/ai/hallucination-detection"
-                    }
-                ]
+                "activeMatch": "^/ai/rag-wiki-ontology"
             },
             {
-                "text": "模型与跨学科",
+                "text": "幻觉检测",
+                "link": "/ai/hallucination-detection",
+                "activeMatch": "^/ai/hallucination-detection"
+            },
+            {
+                "text": "机器学习",
                 "link": "/ai/ml/",
-                "items": [
-                    {
-                        "text": "机器学习",
-                        "link": "/ai/ml/"
-                    },
-                    {
-                        "text": "跨学科AI",
-                        "link": "/ai/interdisciplinary-ai"
-                    }
-                ]
+                "activeMatch": "^/ai/ml/"
             },
             {
-                "text": "应用与工程实践",
+                "text": "跨学科AI",
+                "link": "/ai/interdisciplinary-ai",
+                "activeMatch": "^/ai/interdisciplinary-ai"
+            },
+            {
+                "text": "MCP",
                 "link": "/ai/mcp/",
-                "items": [
-                    {
-                        "text": "MCP",
-                        "link": "/ai/mcp/"
-                    },
-                    {
-                        "text": "生成式UI",
-                        "link": "/ai/generative-ui"
-                    },
-                    {
-                        "text": "OpenMAIC源码实战",
-                        "link": "/ai/openmaic-classroom"
-                    },
-                    {
-                        "text": "AI编码",
-                        "link": "/ai/vibe/"
-                    }
-                ]
+                "activeMatch": "^/ai/mcp/"
+            },
+            {
+                "text": "生成式UI",
+                "link": "/ai/generative-ui",
+                "activeMatch": "^/ai/generative-ui"
+            },
+            {
+                "text": "OpenMAIC源码实战",
+                "link": "/ai/openmaic-classroom",
+                "activeMatch": "^/ai/openmaic-classroom"
+            },
+            {
+                "text": "AI编码",
+                "link": "/ai/vibe/",
+                "activeMatch": "^/ai/vibe/"
             }
         ]
     }
