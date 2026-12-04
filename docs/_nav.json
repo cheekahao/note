@@ -211,6 +211,10 @@
                         "link": "/ai/generative-ui"
                     },
                     {
+                        "text": "OpenMAIC源码实战",
+                        "link": "/ai/openmaic-classroom"
+                    },
+                    {
                         "text": "AI编码",
                         "link": "/ai/vibe/"
                     }

@@ -50,6 +50,11 @@
         "label": "Agent框架选型"
     },
     {
+        "type": "file",
+        "name": "openmaic-classroom",
+        "label": "OpenMAIC源码实战"
+    },
+    {
         "type": "dir",
         "name": "vibe",
         "label": "AI编码"
