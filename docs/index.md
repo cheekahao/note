@@ -6,7 +6,8 @@ hero:
   text: 从基础到深入，从全栈迈向AI
   tagline: 每天进步一点点
   image:
-    src: /images/web.jpg
+    width: 600
+    src: /images/web.png
     alt: 前端进阶笔记
   actions:
     - theme: brand
