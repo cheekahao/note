@@ -132,9 +132,19 @@
                 "activeMatch": "^/ai/harness/"
             },
             {
+                "text": "Pi Agent 源码解读",
+                "link": "/ai/pi-agent/",
+                "activeMatch": "^/ai/pi-agent/"
+            },
+            {
                 "text": "Agent框架选型",
                 "link": "/ai/agent-frameworks-comparison",
                 "activeMatch": "^/ai/agent-frameworks-comparison"
+            },
+            {
+                "text": "Agent Loop 对比",
+                "link": "/ai/pi-vs-dsh-agent-loop",
+                "activeMatch": "^/ai/pi-vs-dsh-agent-loop"
             },
             {
                 "text": "RAG与知识工程",

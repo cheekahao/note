@@ -1,0 +1,107 @@
+[
+    {
+        "type": "file",
+        "name": "index",
+        "label": "专栏导读"
+    },
+    {
+        "type": "section-header",
+        "label": "第一部分 · 建立地图"
+    },
+    {
+        "type": "file",
+        "name": "01-architecture-map",
+        "label": "01 仓库地图与分层"
+    },
+    {
+        "type": "file",
+        "name": "02-one-prompt-journey",
+        "label": "02 一次 prompt 的旅程"
+    },
+    {
+        "type": "section-header",
+        "label": "第二部分 · 核心机制"
+    },
+    {
+        "type": "file",
+        "name": "03-agent-loop",
+        "label": "03 双层循环与取消语义"
+    },
+    {
+        "type": "file",
+        "name": "04-message-and-transcript",
+        "label": "04 消息与 transcript"
+    },
+    {
+        "type": "file",
+        "name": "05-ai-provider",
+        "label": "05 Provider 抽象"
+    },
+    {
+        "type": "file",
+        "name": "06-tool-pipeline",
+        "label": "06 工具管线"
+    },
+    {
+        "type": "section-header",
+        "label": "第三部分 · 边界与扩展"
+    },
+    {
+        "type": "file",
+        "name": "07-extensions-and-skills",
+        "label": "07 扩展与 Skill"
+    },
+    {
+        "type": "file",
+        "name": "08-session-tree-and-compaction",
+        "label": "08 会话树与压缩"
+    },
+    {
+        "type": "file",
+        "name": "09-mcp-and-codemode",
+        "label": "09 MCP 与 CodeMode"
+    },
+    {
+        "type": "section-header",
+        "label": "第四部分 · 深度剖析"
+    },
+    {
+        "type": "file",
+        "name": "10-first-principles",
+        "label": "10 第一性原理与设计巧思"
+    },
+    {
+        "type": "file",
+        "name": "11-evolution",
+        "label": "11 Git 演化分析"
+    },
+    {
+        "type": "file",
+        "name": "12-code-quality",
+        "label": "12 代码质量评估"
+    },
+    {
+        "type": "file",
+        "name": "13-tech-stack",
+        "label": "13 技术栈拆解"
+    },
+    {
+        "type": "file",
+        "name": "14-mindmap",
+        "label": "14 全景导图"
+    },
+    {
+        "type": "section-header",
+        "label": "第五部分 · 工程专题"
+    },
+    {
+        "type": "file",
+        "name": "15-prompt-engineering",
+        "label": "15 提示词工程"
+    },
+    {
+        "type": "file",
+        "name": "16-context-engineering",
+        "label": "16 上下文工程"
+    }
+]

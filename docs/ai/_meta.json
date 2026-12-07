@@ -13,6 +13,12 @@
     },
     {
         "type": "dir",
+        "name": "pi-agent",
+        "label": "Pi Agent 源码解读",
+        "collapsed": true
+    },
+    {
+        "type": "dir",
         "name": "ml",
         "label": "机器学习",
         "collapsed": true
@@ -53,6 +59,11 @@
         "type": "file",
         "name": "agent-frameworks-comparison",
         "label": "Agent框架选型"
+    },
+    {
+        "type": "file",
+        "name": "pi-vs-dsh-agent-loop",
+        "label": "pi 与 dsh Agent Loop 对比"
     },
     {
         "type": "file",

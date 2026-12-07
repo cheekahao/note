@@ -26,5 +26,5 @@ features:
   - title: 计算机科学
     details: 编译原理、数据结构与算法、设计模式与函数式编程、网络与 HTTP、软件架构
   - title: 人工智能
-    details: Agent 设计模式、Agent Harness 原理、MCP、RAG 与知识工程、幻觉检测
+    details: Agent 设计模式、Agent Harness 原理、Pi Agent 源码解读、MCP、RAG 与知识工程、幻觉检测
 ---

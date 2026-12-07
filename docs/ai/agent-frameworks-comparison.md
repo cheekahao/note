@@ -250,6 +250,6 @@ pi 官方 README 的两句原文足以定调：
 - OpenAI Agents JS：`openai/openai-agents-js`
 - 弃用状态：`run-llama/LlamaIndexTS` README 顶部公告
 
-站内延伸阅读：[Agent 设计模式](/ai/agent/)、[Agent Harness 原理](/ai/harness/)、[MCP](/ai/mcp/)、[RAG 与知识工程](/ai/rag-wiki-ontology)、[生成式 UI](/ai/generative-ui)。
+站内延伸阅读：[pi 与 dsh Agent Loop 对比](/ai/pi-vs-dsh-agent-loop)、[Agent 设计模式](/ai/agent/)、[Agent Harness 原理](/ai/harness/)、[MCP](/ai/mcp/)、[RAG 与知识工程](/ai/rag-wiki-ontology)、[生成式 UI](/ai/generative-ui)。
 
 本文未做性能 benchmark，结论来自官方文档与能力边界对比；社区二手描述已单独标注。归属变更后的许可证状态需复核，本文只陈述写作时的快照。
