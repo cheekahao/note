@@ -235,7 +235,7 @@ console.log(r.parts.map(p => `${p.tag}${p.spilled?'(spill)':''}:${est(p.text)}`)
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 2 | grep '工具结果原样入窗'
 sed -n '128,140p' harness-mvp.mjs        # stage1 的单步：system 与 messages 一次性传入
 ```

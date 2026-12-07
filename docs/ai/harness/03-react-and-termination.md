@@ -171,7 +171,7 @@ while (true) {
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 1
 node harness-mvp.mjs --json | python3 -c \
   "import json,sys; s=json.load(sys.stdin)[1]; \

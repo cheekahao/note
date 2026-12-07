@@ -210,7 +210,7 @@ console.log('历史可重建(压缩前):', log.filter((e) => e.seq <= 3).map((e)
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 2
 node harness-mvp.mjs --json | python3 -c \
   "import json,sys; s=json.load(sys.stdin)[2]; \

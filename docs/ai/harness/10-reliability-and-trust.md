@@ -229,7 +229,7 @@ console.log('10 次随机顺序均为 deny');
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 3
 node harness-mvp.mjs --json | python3 -c \
   "import json,sys; s=json.load(sys.stdin)[3]; \

@@ -214,7 +214,7 @@ sequenceDiagram
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 2 | grep 'session.json'
 sed -n '198,206p' harness-mvp.mjs     # 覆盖写回 + 两个独立 fork
 node harness-mvp.mjs --json | python3 -c \

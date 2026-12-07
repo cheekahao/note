@@ -240,7 +240,7 @@ sed -n '1,45p' docs/cordis-primer.md
 sed -n '126,150p' docs/architecture.md
 ls vendor/cordis/src/
 grep -hoE '^## [0-9]{2} ·' /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-*.md | wc -l    # 24
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 4               # 回看 P3/P4/P5 证据
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4               # 回看 P3/P4/P5 证据
 ```
 
 **预期观察**：

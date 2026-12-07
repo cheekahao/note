@@ -240,7 +240,7 @@ sed -n '126,134p'   docs/architecture.md
 ls packages/session/ | grep 'format' | tr '\n' ' '
 
 # 与手写标本并排对照
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 2
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 2
 cat /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-1b-context-to-harness.md | grep -A6 'append-only 日志'
 ```
 

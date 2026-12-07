@@ -197,7 +197,7 @@ console.assert(out.length === calls.length &&
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 sed -n '136,144p' harness-mvp.mjs     # continue 之后没有回填
 node harness-mvp.mjs --stage 1
 ```

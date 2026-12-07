@@ -245,7 +245,7 @@ sed -n '50,56p;72,80p;132,140p' packages/llm/llm-deepseek/src/translate.ts
 sed -n '1,12p'   packages/llm/llm-deepseek/src/replay.ts
 
 # 回看反面证据：模板字符串 + EXTRA 幽灵
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 ```
 
 **预期观察**：

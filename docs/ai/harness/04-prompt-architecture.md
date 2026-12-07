@@ -164,7 +164,7 @@ const renderSystem = (extra = []) => [SYSTEM, ...extra].join('\n');
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 sed -n '88,98p' harness-mvp.mjs
 grep -n 'renderSystem' harness-mvp.mjs      # 看它被调了多少次、每次结果是否相同
 ```

@@ -260,7 +260,7 @@ grep -rn "static inject" packages/session/ | head -10
 对照 MVP：
 
 ```bash
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 3 | grep '策略顺序'
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3 | grep '策略顺序'
 ```
 
 **预期观察**：

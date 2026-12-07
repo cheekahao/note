@@ -151,7 +151,7 @@ if (err) { events.push(`step${steps}: schema 拒绝 → ${err}`); continue; }
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 sed -n '63,77p'  harness-mvp.mjs      # validate
 sed -n '136,144p' harness-mvp.mjs     # 失败分支：注意 continue 之后没有回填
 ```

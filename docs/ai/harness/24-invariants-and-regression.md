@@ -175,7 +175,7 @@ grep -nE "'hygiene'|'doc-sync'|check-all" scripts/run-gates.ts | head -10
 # 全课闭环：P1–P10 在 Part II 是否都有归属
 cd /Users/cheeka/code/deepseek-harness/dsh-agent-course
 grep -hoE 'P(10|[1-9])' part-2*.md | sort -u -V | tr '\n' ' '; echo
-node mvp/harness-mvp.mjs --json | python3 -c \
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --json | python3 -c \
   "import json,sys; d=json.load(sys.stdin); print('MVP 证据总数', sum(len(x['evidence']) for x in d))"
 ```
 
@@ -328,6 +328,7 @@ pnpm run test:coverage                                     # 每文件 100%
 # ① 每条 P 在 Part II 至少被指名一次（10 行，每行的数字 > 0）
 cd /Users/cheeka/code/note/docs/ai/harness
 for i in $(seq 1 10); do printf 'P%s: %s\n' "$i" "$(grep -lE "P$i([^0-9]|$)" 1[3-9]*.md 2[0-4]*.md | wc -l)"; done
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 # ② MVP 五个 stage 与证据条数（预期 5 15）
 node harness-mvp.mjs --json | python3 -c "import json,sys; d=json.load(sys.stdin); print(len(d), sum(len(x['evidence']) for x in d))"
 # ③ 手写实现里不出现 Cordis 词汇（应无输出）

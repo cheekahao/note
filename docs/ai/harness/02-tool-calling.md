@@ -174,7 +174,7 @@ function validate(call) {
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 sed -n '43,86p' harness-mvp.mjs
 node harness-mvp.mjs --stage 1 | head -20
 ```

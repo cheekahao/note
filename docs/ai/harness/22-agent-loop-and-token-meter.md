@@ -253,7 +253,7 @@ sed -n '1,55p'   docs/subsystems/token-meter.md
 grep -rn 'DEFAULT_MAX_PARALLEL_TOOL_CALLS' packages/core/agent-loop/src/index.ts
 
 # 对照第 06 课手写估算器
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 ```
 
 **预期观察**：

@@ -4,7 +4,7 @@
 >
 > 本笔记系列基于 DeepSeek Harness（dsh）配套课程扩写：Part I 脱离框架手写一个 315 行的传统 harness MVP，Part II 带着 Part I 归纳出的问题清单精读 dsh 的架构与源码。
 >
-> 规模：2 部分 · 24 课 · 1 个可运行 MVP（源码在 dsh 仓库 `dsh-agent-course/mvp/`，见第 6 节）· 1 个结业项目。
+> 规模：2 部分 · 24 课 · 1 个可运行 MVP（源码在本站 `dsh-agent-course/mvp/`，见第 6 节）· 1 个结业项目。
 
 ## 0. 这门课要讲明白的三件事
 
@@ -296,10 +296,10 @@ flowchart LR
 
 ### Part I：零依赖，本机即可跑
 
-MVP 源码不在本站仓库，在 dsh 仓库的 `dsh-agent-course/mvp/` 下。如果你只有本站、没有该仓库，Part I 的课程仍可读，但实验无法执行——这一点必须先说清，本系列不提供「跑不了但看起来能跑」的实验。
+MVP 源码在本站仓库的 `dsh-agent-course/mvp/` 下，零依赖、无需访问 dsh 仓库即可运行。Part II 的 dsh 源码精读仍需要单独的 dsh 仓库。
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node -v                                  # >=18 即可（本机实测 v26.13.1）
 node harness-mvp.mjs                     # 依次跑 stage 0..4，看 15 条缺陷证据
 node harness-mvp.mjs --stage 3           # 只看 guard 被覆盖

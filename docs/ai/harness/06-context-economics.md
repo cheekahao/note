@@ -197,7 +197,7 @@ console.log(m, '→ CAP ≈', capSteps, '步');
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 2 | grep '证据'
 sed -n '128,143p' harness-mvp.mjs        # 看 messages 全量入窗
 ```

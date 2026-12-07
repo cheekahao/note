@@ -12,7 +12,7 @@
 
 第 18 课的单调 `guard()` 保证了「deny 不可被放宽」：`readOnlyGuard` 的拒绝不会被后面的 `autoApprove` 洗掉。但那条管线管的是「准不准执行」，没管「在哪个世界执行」——`--stage 4` 里 3/3 个真实工具各自 import 本地 `makeVfs()`，被放行的写操作仍然落在宿主磁盘上，换远程沙箱要挨个 fork 工具。本课接手的正是这条 P5 缺口。
 
-先看 MVP 里的失败现象：`node mvp/harness-mvp.mjs --stage 4` 会打印「硬编码本地 vfs 的真实工具=3/3」。三个工具（读、写、列目录）各自 `import` 同一份本地实现，看起来"复用得很好"，但只要你想让它们跑在远程沙箱里，就必须逐个进去改实现——于是"换实现"变成了"fork 三个工具"。
+先看 MVP 里的失败现象：`node dsh-agent-course/mvp/harness-mvp.mjs --stage 4` 会打印「硬编码本地 vfs 的真实工具=3/3」。三个工具（读、写、列目录）各自 `import` 同一份本地实现，看起来"复用得很好"，但只要你想让它们跑在远程沙箱里，就必须逐个进去改实现——于是"换实现"变成了"fork 三个工具"。
 
 由此引出本课三个问题：
 
@@ -219,7 +219,7 @@ ls packages/fs/ packages/sandbox/ packages/shell/ | head -40
 sed -n '1,30p' packages/shell/tool-bash/src/index.ts
 
 # 回看反面证据：3/3 工具硬编码本地 vfs
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 ```
 
 **预期观察**：

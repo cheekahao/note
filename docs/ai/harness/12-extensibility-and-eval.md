@@ -205,7 +205,7 @@ console.log('runTool 内对 vfs 的直接调用点:', coupled);   // 3
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs                          # 5 个 stage 全量
 node harness-mvp.mjs --stage 4
 node harness-mvp.mjs --json | python3 -c \

@@ -212,7 +212,7 @@ class ScriptedModel {
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp
+cd /Users/cheeka/code/note/dsh-agent-course/mvp
 node harness-mvp.mjs --stage 0
 sed -n '22,40p'  harness-mvp.mjs      # 模型边界
 sed -n '100,118p' harness-mvp.mjs     # stage0

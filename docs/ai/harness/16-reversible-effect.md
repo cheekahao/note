@@ -242,7 +242,7 @@ sed -n '380,395p' packages/core/tools/src/index.ts
 sed -n '1,12p'   docs/testing.md
 
 # 回看反面证据
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 ```
 
 **预期观察**：

@@ -244,7 +244,7 @@ sed -n '1,35p'    packages/core/tools/src/pipeline.ts
 sed -n '1,60p'    docs/tool-execution-pipeline.md | head -60
 
 # 回看反面证据：deny 被 allow 洗掉
-node /Users/cheeka/code/deepseek-harness/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
+node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
 ```
 
 **预期观察**：
