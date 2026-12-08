@@ -5,6 +5,10 @@
         "label": "课程总览"
     },
     {
+        "type": "section-header",
+        "label": "第一部分 · 让 Agent 跑起来"
+    },
+    {
         "type": "file",
         "name": "01-from-model-to-actor",
         "label": "01 从概率模型到行动者"
@@ -18,6 +22,10 @@
         "type": "file",
         "name": "03-react-and-termination",
         "label": "03 ReAct 与终止判据"
+    },
+    {
+        "type": "section-header",
+        "label": "第二部分 · 提示、上下文与状态"
     },
     {
         "type": "file",
@@ -50,6 +58,10 @@
         "label": "09 持久化与检查点"
     },
     {
+        "type": "section-header",
+        "label": "第三部分 · 可靠执行与验收"
+    },
+    {
         "type": "file",
         "name": "10-reliability-and-trust",
         "label": "10 可靠性与信任边界"
@@ -63,6 +75,10 @@
         "type": "file",
         "name": "12-extensibility-and-eval",
         "label": "12 可替换性、插件化与评测"
+    },
+    {
+        "type": "section-header",
+        "label": "第四部分 · Cordis 运行时底座"
     },
     {
         "type": "file",
@@ -90,6 +106,10 @@
         "label": "17 Typed Events 与 waterfall"
     },
     {
+        "type": "section-header",
+        "label": "第五部分 · 关键执行路径"
+    },
+    {
         "type": "file",
         "name": "18-tool-pipeline-guard",
         "label": "18 工具四段管线与单调 guard"
@@ -115,6 +135,10 @@
         "label": "22 主循环状态机与 Token 计量"
     },
     {
+        "type": "section-header",
+        "label": "第六部分 · 部署、信任与结业"
+    },
+    {
         "type": "file",
         "name": "23-composition-and-trust",
         "label": "23 组合部署与信任边界"
@@ -123,6 +147,10 @@
         "type": "file",
         "name": "24-invariants-and-regression",
         "label": "24 不变量前移与回归评测"
+    },
+    {
+        "type": "section-header",
+        "label": "外部参照"
     },
     {
         "type": "file",

@@ -12,25 +12,13 @@
 
 第 21 课把日志立成唯一真相，压缩改 surface 不改日志，`--stage 2` 的「无任何日志可查」与「无共同祖先 seq」被推翻。但那份事件日志由谁按序写入、`turn/start` 与 `step/end` 什么时候落、成本按什么单位切，第 21 课都没有回答——把这三件事写进日志的 `stage1()` 至今是一个单函数。本课接手 P1 与 D5：把循环拆成可结算的四层，并让成本可归因。
 
-打开 MVP `stage1()`，你会看到一个几百行的函数：装配提示、拼消息、调模型、执行工具、判断是否继续、记账——五件事挤在一起。想加一条"请求前判压"，只能在中间插一个 `if`；想知道"这次跑了多少"，只能看测试里那个 `< 12`。
+打开 MVP 的 `stage1()`，你会看到一个约 50 行的函数同时负责装配提示、调模型、校验、执行、回填和停止判断。代码不长，但职责挤在一起：想加一条“请求前判压”，只能在循环里插 `if`；正常循环没有步数上限，`< 12` 只存在于后面的 runaway 对照实验中。
 
 本课要回答：
 
 1. `agent.ts` 里的 `kick / preStep / turn / step` 各自负责什么？边界为什么这样划？
 2. 外部新消息进来时，为什么不能直接打断正在执行的 step？
 3. **这个任务最多花多少钱**——这个问题在这个架构里能不能被回答？
-
-第 3 问的答案不是"能"或"不能"，而是"能被分段回答，但不能用一个常量回答"。这个反直觉的结论是本课的重点。
-
-## 本课的逻辑主线
-
-1. **因为**第 21 课的 append-only 日志需要有人按序写入，**所以**驱动层必须存在；而 MVP 的 `stage1()` 把装配、请求、执行、压缩、记账全塞进 `while (steps < 12)`，任何一条策略都得插 `if`——P1 与 D2 在这里合流。
-2. **但**「拆开」不等于「拆成五个普通函数」，**所以**边界按可结算单位划：`kick()` 驱动多个 `turn()`，每个 turn 循环多个 `step()`，`preStep()` 卡在 turn 与 step 之间做准入。
-3. **而**压缩、改写、拒绝都需要「模型调用前」这一个时刻，**所以**它们一起挂到 `agent/pre-step` 的 waterfall 上——第 17 课的监听器语义在这里第一次有了稳定挂载点；**而**这些挂载点产生的事件要按「是否必须能重建请求」分成持久与瞬时两类，骨架是 `turn/start → … → turn/end`。
-4. **又因为**外部输入不该打断正在执行的 step，**所以**入口先落 inbox、由 phase（`idle` / `running` / `wakeRequested`）三态决定何时认领；「用户按下回车」于是不等于「消息立刻进模型」，这个延迟必须写进日志才不违反可重建。
-5. **因此**「这个任务最多花多少钱」没有单一常量答案：预算分散在 `agent.ts:364-369` 的 `max-tokens` 粘滞、goal round budget、`constants.ts:6` 的单步并发上限、`compactionRetries`、`guard/timeout-policy/` 五处，成本改由 `TokenMeasurement` 在某个 `logRevision` 上给快照——双基线、带符号增量、影子价格保 O(1)。
-
-本课交付物：`kick / turn / preStep / step` 四层结构 + inbox/phase 唤醒机 + `TokenMeasurement`，把 `steps < 12` 的假上限换成可归因的分段压力快照。
 
 ## 概念澄清
 
@@ -43,36 +31,25 @@
 | **inbox / phase** | inbox 是外部输入的排队处，不直接进模型；phase 是 `idle` / `running` / `wakeRequested` 三态唤醒机 | 让新输入不打断正在执行的 step，同时唤醒不丢、不重复驱动 | 输入直接打断 step；或唤醒丢失、同一 turn 被重复驱动 |
 | **`TokenMeasurement`** | 某个 `logRevision` 上的 detached immutable 压力快照：双基线、带符号增量、节点明细与总量 | 让成本可复现且支持 O(1) 增量，替代 `len/4` 单点估算 | 只有一个数：分不清基线、不支持增量，压不动 O(n) 全量扫描 |
 
-- **依赖关系**：
-  - 嵌套关系先记牢：`kick()` 驱动多个 `turn()`，每个 turn 内部循环多个 `step()`，四层是包含关系不是并列。
-  - admission 卡在 turn 与 step 之间：每个 step 之前都要过一次 `preStep()`，策略只在这一处生效。
-  - inbox 与 phase 是准入的两侧：输入先进 inbox，phase 决定何时认领，所以「用户按下回车」不等于「消息立刻进模型」。
-  - 计量挂在日志之后：`TokenMeasurement` 用 `logRevision` 对齐已消费事件，描述的是「读到第几个事件时」的压力，不是实时值。
-
 ## 核心原理
 
 ### 如果没有这个机制会怎样
 
-主线第 1 条说 `while (steps < 12)` 把驱动、请求、执行、压缩、记账焊进了同一个循环体。先把反例贴着读一遍，后面每一节都可以看作在拆其中的一行。
-
-先看单函数循环的代价：
+MVP 的正常循环把驱动、请求、校验、执行和回填焊在同一个函数体里。下面是保留职责关系的简化伪代码，不是逐行源码：
 
 ```js
-// 反例：五职责焊死
-while (steps < 12) {          // 预算就是测试代码里的魔法数
+// 反例：职责焊死的简化伪代码
+while (true) {                        // 正常循环没有宿主步数预算
   const prompt = renderSystem() + renderHistory();   // 装配
   const res = await callModel(prompt);               // 请求
-  runTools(res.toolCalls);                           // 执行
-  history = compactIfNeeded(history);                // 压缩
-  steps++;
+  runTools(res.toolCalls);                           // 校验、执行、回填
+  if (!res.toolCalls?.length) break;                 // 只依赖自然停止
 }
 ```
 
-四件事互相牵连：没有准入层，压缩只能塞在循环体里；没有 phase，唤醒语义不清；没有计量，预算只能拍一个数。
+这些职责互相牵连：没有准入层，上下文改写和请求前拒绝只能塞进循环体；没有 phase，唤醒语义不清；没有计量，预算只能拍一个数。
 
 ### 主循环结构
-
-反例里没有边界，五个职责只能靠注释区分。这一节给出四层的真实形状（`agent.ts:274 / 289 / 333 / 441`），回答主线第 2 条：边界为什么按「可结算单位」而不是按「代码块」划。
 
 以下伪代码依据 `packages/core/agent-loop/src/agent.ts`：
 
@@ -106,8 +83,6 @@ stateDiagram-v2
 
 ### admission：所有跨层策略的统一挂载点
 
-四层结构确定了「在哪准入」，没确定「准入做什么」。这一节把 `preStep()` 的五件事与 `agent/pre-step` waterfall 对上，主线第 3 条的落点即此。
-
 `preStep()` 做五件事，然后跑 `agent/pre-step` **waterfall**，得到 `enter` 或 `reject`：
 
 1. 认领 inbox；
@@ -128,15 +103,11 @@ stateDiagram-v2
 
 ### inbox 与 phase
 
-admission 是同步的准入口，外部输入却是异步到达的，两者之间需要一个缓冲与一个状态机。这一节回答主线第 4 条：新消息为什么不能直接打断 step，以及那个延迟为什么是语义而非实现细节。
-
 外部输入不打断正在执行的 step，而是排队认领；`phase` 状态机（`idle` / `running` / `wakeRequested`）保证唤醒不丢、不重复驱动。
 
 代价是："新消息在哪一步对模型可见"必须被精确定义并写入日志，否则违反可重建不变量。这不是实现细节，而是语义承诺——用户按下回车的那一刻，消息并没有立刻进模型，它先进 inbox，在下一个 admission 才可能被认领。
 
 ### 事件序列与两类事件
-
-准入与唤醒都有了位置，还需确认它们如何落进第 21 课那份日志。这一节用「是否必须能重建请求」区分两类事件，判据仍是模型可见即可重建。
 
 持久日志骨架：
 
@@ -156,8 +127,6 @@ turn/start → agent/pre-step → step/start → agent/request → llm/stream
 
 ### 分散式预算：没有集中式 `maxSteps`
 
-日志骨架说明一次 turn 会产生哪些事件，没说明它什么时候必须停。这一节列出五个分散的约束位置，回答主线第 5 条的前半段：为什么没有单点 CAP，以及 `steps < 12` 为什么是假安全感。
-
 这是一个反直觉事实：dsh **没有集中式 `maxSteps` 硬上限**。约束分散在五个位置：
 
 | 约束 | 位置 |
@@ -172,11 +141,13 @@ turn/start → agent/pre-step → step/start → agent/request → llm/stream
 
 这和 [第 03 课](/ai/harness/03-react-and-termination)的判据表看起来冲突，其实是两次走法的差异，值得停一下。03 把「宿主策略：预算与步数上限」列为强终止判据，说的是**边界必须由宿主掌握，而不是由模型自述完成**；22 说的是 dsh 选择**不把边界收敛成一个常量**。两者不矛盾：dsh 满足了「宿主掌握边界」，只是把它按能力域拆开，让每个能力自带预算。真正的教训是——**「有宿主预算」是必要条件，「有单一 CAP」只是一个实现选择**。如果你把 03 的判据读成「必须有一个 `maxSteps`」，就读反了。
 
-所以在 MVP 里 `steps < 12` 那种"看起来有个上限"的写法，是一种假安全感：它既不是宿主预算，也无法覆盖 token、并发、重试。
+所以，MVP 的 runaway 实验里那个 `< 12` 只是测试侧熔断，不是系统预算；即使给主循环加一个 `maxSteps`，也无法覆盖 Token、并发、重试和工具超时。
 
-### Token 计量
+### 选读专题：Token 计量与成本归因
 
-预算分散意味着成本必须能分段归因，否则「查五处」等于查不了。这一节给出 `TokenMeasurement` 的双基线与影子价格，落主线第 5 条的后半段，也是第 06 课 `len/4` 估算器的正式替代。
+> 选读边界：如果你现在只关心 Agent Loop 的唤醒、准入和终止，可先读到这里，直接进入第 23 课。需要做上下文优化、成本看板或预算诊断时，再回来读 `TokenMeasurement`。
+
+预算分散要求成本能够分段归因。`TokenMeasurement` 用双基线与影子价格提供可复现的压力快照，替代第 06 课 `len/4` 的单点估算。
 
 `docs/subsystems/token-meter.md` 定义 `TokenMeasurement`——一份"在某个 logRevision 上的 detached immutable 压力快照"：
 
@@ -210,21 +181,26 @@ interface TokenMeasurement {
 
 ## dsh 源码精读
 
-四层与计量都要在源码里对上锚点，否则 `finally` 复位、`O(1)` fold 都只是说法。这一节验证主线第 2 条的四个函数行号、第 5 条的 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`（`index.ts:202`）与 `TokenMeasurement` 类型定义。它没证明的是「五个约束合起来给出成本上界」——每个约束各自有效，不等于它们的合取能回答「这个任务最多花多少钱」。
+先读主循环的四个入口，对照伪代码理解唤醒、准入、执行和 `finally` 复位：
 
 | 锚点 | 读什么、为什么关键 |
 |---|---|
-| `packages/core/agent-loop/src/agent.ts:274 / 289 / 333 / 441` | `kick` / `preStep` / `turn` / `step` 四个函数。对照伪代码看真实分支与 `finally` |
-| `packages/core/agent-loop/src/assistant-stream.ts` | 双轨流式与紧凑 timed stream。理解 `step()` 内部如何落块 |
-| `packages/core/agent-loop/src/index.ts:202` | `DEFAULT_MAX_PARALLEL_TOOL_CALLS`。分散预算中最容易被忽略的一个 |
-| `packages/llm/token-meter/src/types.ts` | `TokenMeasurement` / `TokenSurfaceNode` 类型。字段含义的权威定义 |
-| `docs/subsystems/token-meter.md` | 计量语义与双基线说明。读它比读实现更快建立直觉 |
-| `packages/telemetry/otel/src/event-log.ts` | 轨迹与遥测。观察"每一步发生了什么"的入口 |
+| `packages/core/agent-loop/src/agent.ts` | 搜索 `kick` / `preStep` / `turn` / `step` 四个函数。行号随版本变化，以函数名为准 |
+| `packages/core/agent-loop/src/assistant-stream.ts` | 双轨流式与紧凑 timed stream，理解 `step()` 内部如何落块 |
+| `packages/core/agent-loop/src/index.ts` | 搜索 `DEFAULT_MAX_PARALLEL_TOOL_CALLS`，查看并行工具调用上限 |
+| `packages/telemetry/otel/src/event-log.ts` | 轨迹与遥测，观察“每一步发生了什么” |
 | `docs/subsystems/otel.md`、`docs/subsystems/session-telemetry.md` | 可观测子系统的设计说明 |
 
-## 权衡与失效模式
+如果你正在读 Token 计量选读专题，再看：
 
-四层与计量的好处是每条策略有位置、每份成本有快照，代价同时出现。这一节四条里，admission 的 `next()` 纪律对应主线第 3 条的反面，分散预算的归因成本对应第 5 条的代价。
+| 锚点 | 读什么 |
+|---|---|
+| `packages/llm/token-meter/src/types.ts` | `TokenMeasurement` / `TokenSurfaceNode` 的权威字段定义 |
+| `docs/subsystems/token-meter.md` | 计量语义与双基线，比直接读实现更快建立直觉 |
+
+这些约束各自有效，不等于它们的合取能给出“整个任务最多花多少钱”的全局上界；成本诊断仍要结合具体能力预算和真实轨迹。
+
+## 权衡与失效模式
 
 - **admission 的代价**：所有策略集中在一个 waterfall 点，监听器顺序与 `next()` 纪律变得关键（第 17 课）。一个忘记 `next()` 的监听器会静默截断整条准入链。
 - **分散式预算的代价**：没有单点 CAP，成本异常归因要查多处；这是"可插拔"换来的可回答性损失。
@@ -232,8 +208,6 @@ interface TokenMeasurement {
 - **估算与真实账单的差距**：reasoning token、视觉 token、缓存读价都可能让 `estimated` 偏离；因此计量要能对照 usage 校准，而不是二选一。
 
 ## 四层定位
-
-把 turn / step 与 `TokenMeasurement` 放回四层，会看到本课同时动了 Loop、Context 与 Prompt 三格。这一节确认的是：四层各自接手了什么，以及计量为什么必须挂在日志之后（`logRevision`）。
 
 | 层 | 本课的落点 |
 |---|---|
@@ -245,7 +219,7 @@ interface TokenMeasurement {
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '270,300p' packages/core/agent-loop/src/agent.ts
 sed -n '330,345p' packages/core/agent-loop/src/agent.ts
 sed -n '438,450p' packages/core/agent-loop/src/agent.ts
@@ -253,7 +227,7 @@ sed -n '1,55p'   docs/subsystems/token-meter.md
 grep -rn 'DEFAULT_MAX_PARALLEL_TOOL_CALLS' packages/core/agent-loop/src/index.ts
 
 # 对照第 06 课手写估算器
-node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
+node $NOTE_REPO/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 ```
 
 **预期观察**：
@@ -283,12 +257,13 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 
 ## 本课小结
 
-1. 四层结构 `kick / turn / preStep / step` 把驱动、回合、准入、请求分开；策略集中在 `agent/pre-step` waterfall（主线 2、3）。
-2. inbox + phase（`idle` / `running` / `wakeRequested`）让外部输入不打断执行，且唤醒不丢不重（主线 4）。
-3. 预算分散在五个位置，**没有集中式 `maxSteps`**；可插拔换来了可回答性的损失（主线 5）。
-4. `TokenMeasurement` 是 `logRevision` 上的不可变快照：双基线、位置计价、视觉 token、影子价格 O(1) fold；持久事件与瞬时事件必须分开，否则破坏"模型可见即可重建"（主线 5）。
+- `kick / turn / preStep / step` 按驱动、回合、准入和请求划分职责；压缩、改写与拒绝集中挂在 `agent/pre-step` waterfall。
+- inbox 与 `idle / running / wakeRequested` 相位让外部输入不打断正在执行的 step，并保留可见时机的日志证据。
+- 预算分散在多个能力域，没有集中式 `maxSteps`；“有宿主预算”是必要条件，“只有一个 CAP”不是。
+- 持久 session 事件与瞬时运行时事件必须分开，否则破坏请求可重建性或污染日志。
+- （Token 选读）计量提供 `logRevision` 上的不可变快照、双基线、位置计价、视觉 token 与影子价格，使增量 fold 和成本归因可复现。
 
-留下的缺口：循环能被驱动了，但它只跑在一种交付形态上——`stage3()` 把运行形态硬编码成 `if (readOnly)`，`deny` 还会在装配途中被洗掉，第 23 课接这段。
+循环可驱动之后，交付形态仍被 `stage3()` 硬编码为 `if (readOnly)`，`deny` 也可能在装配途中被洗掉。下一课讨论组合部署与信任边界。
 
 ## 自测
 
@@ -308,7 +283,7 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 
 </details>
 
-**3. 说清 `usage` / `estimated` 两条基线的判定条件，以及为什么压缩触发只能用 estimated。**
+**3.（Token 选读）说清 `usage` / `estimated` 两条基线的判定条件，以及为什么压缩触发只能用 estimated。**
 
 <details><summary>参考答案</summary>
 
@@ -316,7 +291,7 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 
 </details>
 
-**4. 解释 `heuristicTokens` 影子价格如何保持 O(1) 投影 fold 一致。**
+**4.（Token 选读）解释 `heuristicTokens` 影子价格如何保持 O(1) 投影 fold 一致。**
 
 <details><summary>参考答案</summary>
 
@@ -326,8 +301,8 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 1
 
 ## 缺陷闭环与下一课
 
-- **P1 / D2 / D3 → MVP 证据 → 本课修法**：`stage1()` 单函数五职责、无宿主预算、runaway 只能靠测试代码 `< 12` 硬截断。`preStep()` 的 `agent/pre-step` waterfall 把装配、判压、改写、拒绝拆成可插拔监听器；turn/step 状态机与 phase/inbox 让外部输入有明确语义；分散式预算让每个能力域自己承担边界。
-- **D5 → 本课修法**：第 06 课手写 `len/4` 估算器只给了一个数。本课的 `TokenMeasurement` 给出双基线、位置计价、视觉 token、影子价格与 `logRevision` 对齐——**从"能算"升级到"算得可复现且 O(1)"**。
-- **P10 伏笔**：`surfaceTokens === sum(node prices)` 这类恒等式写进了类型文档，可被测试与静态检查验证（第 24 课）。
+- **P1 / D2 / D3**：`stage1()` 聚合多项职责，正常循环缺少宿主预算。`agent/pre-step` waterfall 让判压、改写和拒绝可插拔，turn/step 与 phase/inbox 明确结算和唤醒语义，各能力域分别承担预算。
+- **D5**：`len/4` 单点估算缺少基线和增量。`TokenMeasurement` 以 `logRevision` 对齐，提供双基线、位置计价、视觉 token 与影子价格，使计量可复现并支持 O(1) fold。
+- **P10**：`surfaceTokens === sum(node prices)` 等恒等式可由类型文档、测试和静态检查验证，第 24 课继续讨论。
 
-下一课从"跑起来"转到"怎么交付"：[第 23 课 · 组合部署与信任边界](/ai/harness/23-composition-and-trust)。同一套运行时如何变成 web / headless / sdk / acp 多种形态，以及凭证、权限、沙箱如何组成边界。
+下一课：[第 23 课 · 组合部署与信任边界](/ai/harness/23-composition-and-trust)，讨论同一运行时的多种交付形态，以及凭证、权限和沙箱如何组成边界。

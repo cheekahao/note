@@ -10,11 +10,9 @@
 
 ## 本课要回答的问题
 
-第 17 课交付了 `tools/pre-execute` 这个 `@mode waterfall` 事件：策略成了可卸载的监听器，加一条策略不再需要动主循环。缺口在派发语义本身——waterfall 是链式委托，后面的监听器能看到并改写前面的结果，于是 `readOnlyGuard` 的 `deny` 被 `autoApprove` 的 `allow` 洗掉，`report.txt` 被成功写入（P8）。
+`tools/pre-execute` 让策略成为可卸载的监听器，但 waterfall 允许后面的监听器改写前面的结果：`readOnlyGuard` 的 `deny` 被 `autoApprove` 的 `allow` 洗掉，`report.txt` 被成功写入（P8）。
 
-但这条监听器链顺手制造了一个更隐蔽的问题。
-
-MVP `stage3()` 里有两个 handler：
+MVP `stage3()` 里有两个刻意简化的 handler：
 
 - `readOnlyGuard`：无条件返回 `deny`（模拟「只读模式」）；
 - `autoApprove`：无条件返回 `allow`。
@@ -29,16 +27,6 @@ MVP `stage3()` 里有两个 handler：
 
 注意措辞：不是「默认顺序下安全」，也不是「经过评审后安全」，而是**任何顺序**。这是一个语义层面的要求，不是配置层面的约定。
 
-## 本课的逻辑主线
-
-1. **因为**第 17 课把策略挂成 `tools/pre-execute` 监听器，这条链的语义是「后者可改写前者」，**所以** `readOnlyGuard` 的 `deny` 被 `autoApprove` 的 `allow` 洗掉，`--stage 3` 的最终决策=allow、`report.txt` 存在=true（P8）。
-2. **但**把安全寄托在「把 `readOnlyGuard` 放最后」上不可接受：插件市场里加载顺序由别人决定，第 10 课的 10 种随机顺序验收说明「只要一种顺序能让 deny 失效，边界就不成立」。
-3. **因此**需要一条语义不同的通道：`guard()` 注册的不是「一个检查」而是「一个单调拒绝」，取第一个 denial，多个 guard 的合并是逻辑或——加一个只会更严，结果与加载顺序无关，安全证明从「枚举插件组合」降为「证明每个 guard 自身正确」。
-4. **而**位置与语义同等重要：`guard()` 必须在 `pre-execute` 与审批之后（参数改写与 `allowed-once` 都已确定）、dispatch 之前（副作用尚未发生），**所以** `packages/core/tools/src/index.ts:380-398` 的两段 JSDoc 分别写 `after extensible pre-execute policy`（`guard()`）与 `after pre-execute policy and approval resolve`（`checkGuards()`）。
-5. **因此**管线一并收口三件事：策略能挂、硬线不可协商、错误也有结算——`ask` 缺审批时收敛到 `APPROVAL_UNAVAILABLE`，拒绝、取消、异常都要产生配对的 `tool/result`，否则下一次请求就是非法消息序列（第 11 课的 `TOOL_OUTCOME_UNKNOWN` 在这里被兜住）。
-
-本课交付物：四段管线（准入 → 审批 → 硬闸 → 执行与结算）、`guard()` 的单调语义与固定位置、`ask` 的 fail-closed 规则，以及「拒绝、取消、异常都必须回填配对 `tool/result`」的结算纪律。
-
 ## 概念澄清
 
 | 概念 | 是什么 | 为什么需要它 | 没有它会怎样 |
@@ -47,15 +35,9 @@ MVP `stage3()` 里有两个 handler：
 | **guard** | 注册的不是「一个检查」而是「一个单调拒绝」，取第一个 denial；位置固定在审批之后、dispatch 之前 | 给不可协商的硬策略一条与 waterfall 语义不同的通道 | 安全强度取决于插件加载顺序，一个 allow 就能洗掉前面的 deny |
 | **单调性（monotonic）** | 多个 guard 的合并是「或」：加一个只会更严，结果与加载顺序无关 | 安全证明从「枚举插件组合」降为「证明每个 guard 自身正确」 | 十种顺序里有一种能绕过，边界就不成立，审计无法证明无路径 |
 
-- **依赖关系**：管线定位置，guard 定语义，单调性定合并规则；三者缺一，「任何顺序都无法放宽 deny」就不成立。
-- **与第 17 课的分工**：waterfall 仍在管线里负责准入与包裹，本课只是把一条不可协商的线插在它与 dispatch 之间。
-- **边界**：单调只保证「denial 不被放宽」，不保证「该 deny 的都 deny 了」。
-
 ## 核心原理
 
 ### 先看没有单调 guard 的世界
-
-主线第 2 条说「顺序不可托付」。这一节先看顺序是靠什么决定的，再看为什么它撑不起安全。
 
 如果所有策略都是 waterfall，那么安全就等价于「最后一个说话的人」：`pre-execute` 链上 `guard(deny)` 之后来了个 `autoApprove(allow)`，结果就是 allow。
 
@@ -69,9 +51,7 @@ MVP `stage3()` 里有两个 handler：
 
 ### 四段管线
 
-上一节确认需要一条语义不同的通道，本节给出它的位置与前后邻居：四段管线里 `guard()` 只占第三段，准入与执行仍然可协商（主线第 4 条）。
-
-依据 `docs/tool-execution-pipeline.md`，一次工具调用要经过这些阶段：
+四段管线里 `guard()` 只占硬闸这一段，准入与执行仍然可协商。依据 `docs/tool-execution-pipeline.md`，一次工具调用要经过这些阶段：
 
 ```mermaid
 flowchart TB
@@ -93,8 +73,6 @@ flowchart TB
 
 ### 三类策略，语义不同
 
-管线给出位置，还需要一张表回答「哪一段该放什么」。本节把可协商、单调、观察三类分开，判据不是「谁更强」，而是「能不能接受它被放宽」（主线第 3 条）。
-
 | 类型 | 派发 | 能否被覆盖 | 适合承载 |
 |---|---|---|---|
 | 可协商策略 | waterfall | 是（必须 `next()`） | 日志、指标、改写、缓存、教学 hook |
@@ -110,8 +88,6 @@ flowchart TB
 
 ### 为什么 guard 必须单调
 
-表格里「能否被覆盖」这一栏需要论证。本节给出单调的具体求值规则（只取第一个 denial），以及它带来的证明简化。
-
 如果权限检查能被后续插件「协商掉」，安全边界就取决于插件加载顺序——在多插件/插件市场环境里不可接受。
 
 单调的具体含义是：多个 guard 各自独立判断，**只取第一个 denial**；没有任何机制能让一个 denial 变成 allow。于是：
@@ -120,11 +96,9 @@ flowchart TB
 - guard 的加载顺序不影响最终结果（第一个 denial 是谁不重要，重要的是「存在 denial」）；
 - 安全证明从「枚举所有插件组合」退化为「证明每个 guard 自身正确」。
 
-原文第 10 课的验收方式很能说明问题：用 10 种随机顺序跑同一组 guard，结果必须完全一致。这就是「顺序无关性」的可执行定义。
+第 10 课的验收方式很能说明问题：用 10 种随机顺序跑同一组 guard，结果必须完全一致。这就是「顺序无关性」的可执行定义。
 
 ### 位置：审批之后、dispatch 之前
-
-单调性只解决「谁赢」，没解决「什么时候看」。本节用两个条件——改写已完成、副作用未发生——推出固定位置，并说明为什么「在 execute 里加个检查」不行。
 
 guard 的位置不是随便挑的，它必须满足两个条件：
 
@@ -135,9 +109,7 @@ guard 的位置不是随便挑的，它必须满足两个条件：
 
 ### `ask` 的 fail-closed 语义
 
-guard 处理已知的硬策略，`ask` 处理需要外部确认的情况。本节说明 `ask` 在缺审批服务时为什么必须收敛到 denial（`APPROVAL_UNAVAILABLE`）而不是默认放行（主线第 5 条）。
-
-`ask` 不是「问一下，默认同意」，而是：
+`ask` 处理需要外部确认的情况，但不是「问一下，默认同意」：
 
 - 经审批服务解析为 `allowed-once` / 拒绝 / 取消；
 - **未安装审批服务时 `ask → denial`**（`APPROVAL_UNAVAILABLE`），而不是默认放行。
@@ -145,8 +117,6 @@ guard 处理已知的硬策略，`ask` 处理需要外部确认的情况。本�
 这是 fail-closed 的标准形态：能力缺失时选择安全的一侧。新手可能觉得「没装审批就拒绝」很困惑，但反过来（没装审批就放行）意味着任何忘记装审批的部署都自动失去保护。
 
 ### 错误也必须回填
-
-拒绝和取消已经发生，但它们对 Loop 仍然是结果。本节给出两条理由——协议合法性（悬空 tool call 是非法消息序列）与可重建（日志里缺结果就无法回答发生了什么）。
 
 工具抛异常、被拒绝、被取消，都要产生一条配对的 `tool/result`。原因有两个：
 
@@ -157,9 +127,7 @@ guard 处理已知的硬策略，`ask` 处理需要外部确认的情况。本�
 
 ## dsh 源码精读
 
-四段管线与单调语义要落到源码。本节读 `packages/core/tools/src/index.ts:380-392` 的 `guard()`、`pipeline.ts:1-35` 的三组导入，再用 `docs/tool-execution-pipeline.md` 顺一遍管线全貌。
-
-这段代码验证主线第 3、4 条：`monotonic denial` / `first denial` 对应「逻辑或 + 顺序无关」，`after extensible pre-execute policy` 与 `after ... approval resolve` 对应固定位置。它没证明什么：没证明「该 deny 的都 deny 了」——单调只保证 denial 不被放宽，guard 自身的判断逻辑仍需单独测试并覆盖 scope 继承。
+`packages/core/tools/src/index.ts:380-398` 中，`monotonic denial` / `first denial` 对应「逻辑或 + 顺序无关」，`after extensible pre-execute policy` 与 `after ... approval resolve` 对应固定位置。单调只保证 denial 不被放宽，不证明「该 deny 的都 deny 了」；guard 自身的判断逻辑仍需单独测试并覆盖 scope 继承。
 
 ### `packages/core/tools/src/index.ts:380-392`：单调 denial 的定义
 
@@ -200,7 +168,7 @@ import { validateJsonSchemaValue } from './json-schema.ts'
 
 这三行导入几乎是一份「Part I 遗漏清单」：`TOOL_ABORTED` / `TOOL_ABORTED_BEFORE_DISPATCH` 对应第 11 课的取消与一致性结算；`APPROVAL_CANCELLED` / `APPROVAL_REJECTED` / `APPROVAL_UNAVAILABLE` 对应第 10 课的审批与失败关闭；`validateJsonSchemaValue` 对应第 02 / 05 课的参数校验与结构化输出。
 
-原文的判词是：取消状态、审批错误码、schema 校验、结果结算——正是第 02、05、10、11 课手写时各自漏掉的东西，在这里被收进**同一个共享管线**。
+取消状态、审批错误码、schema 校验、结果结算——正是第 02、05、10、11 课手写时各自漏掉的东西，在这里被收进**同一个共享管线**。
 
 这句话值得多想一层：为什么是「同一个」管线？因为这些关注点互相影响。取消要能打断审批，审批失败要产生结算，schema 校验失败要走同一条错误回填路径。分开实现就会漏掉交叉情况。
 
@@ -216,8 +184,6 @@ import { validateJsonSchemaValue } from './json-schema.ts'
 
 ## 权衡与失效模式
 
-单调性买到的是「不可放宽」，代价是「不可豁免」。本节列五处：临时提权必须换作用域、waterfall 仍在管线里、`ask` 缺审批时的困惑、错误回填的兜底要求，以及 guard 自身写错。
-
 - **单调的代价**：guard 一旦 deny 无法被任何插件豁免。临时提权必须走「换作用域/换 profile」，而不是「加个 allow 插件」——这是刻意的不便。可豁免的安全不是安全。
 - **waterfall 仍在管线里**：超时、重试、指标、结果定形都是可协商的，别把所有策略都塞进 guard，否则失去组合性。判断标准很简单：**能不能接受「某个插件让它变松」**。
 - **ask 与审批缺失**：没装审批服务时静默拒绝可能让新手困惑，但比静默放行正确。困惑可以用诊断信息解决，放行的后果无法撤销。
@@ -225,8 +191,6 @@ import { validateJsonSchemaValue } from './json-schema.ts'
 - **guard 自身写错**：单调只保证「denial 不被放宽」，不保证「该 deny 的都 deny 了」。guard 的判断逻辑仍需测试，且要覆盖 scope 继承。
 
 ## 四层定位
-
-一次工具调用横跨四层，各层关心的东西不同。本节把结果回填、日志、可见工具集与硬闸分别对回 Loop / Context / Prompt / Harness，确认本课的本体在最后一格。
 
 | 层 | 内容 |
 |---|---|
@@ -238,13 +202,13 @@ import { validateJsonSchemaValue } from './json-schema.ts'
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '378,396p' packages/core/tools/src/index.ts
 sed -n '1,35p'    packages/core/tools/src/pipeline.ts
 sed -n '1,60p'    docs/tool-execution-pipeline.md | head -60
 
 # 回看反面证据：deny 被 allow 洗掉
-node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
+node $NOTE_REPO/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
 ```
 
 **预期观察**：
@@ -269,13 +233,13 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
 
 ## 本课小结
 
-1. 管线分四段：准入（waterfall）→ 审批 → 硬闸（guard）→ 执行与结算（主线 4）。
-2. 三类策略语义不同：可协商、单调、观察；关键判断是「能不能接受它被放宽」（主线 3）。
-3. guard 取第一个 denial，因此多个 guard 只会更严，且结果与顺序无关（主线 3）。
-4. guard 位于审批之后、dispatch 之前：改写已完成，副作用尚未发生（主线 4）。
-5. `ask` 缺审批时 fail-closed；拒绝、取消、异常都必须回填配对结果（主线 5）。
+1. 固定管线把可协商准入、外部审批、单调硬闸、执行与结算分开；不同关注点在交叉路径上共享取消、校验和错误回填。
+2. 可协商策略、单调 guard 与观察事件不能混用，选择标准是能否接受结果被后续插件放宽。
+3. 多个 guard 的合并等价于逻辑或，取第一个 denial；结果与加载顺序无关，但不证明每个 guard 的判断本身正确。
+4. guard 位于参数改写和审批完成之后、dispatch 之前，因此看到的是最终意图，且副作用尚未发生。
+5. `ask` 缺审批服务时返回 `APPROVAL_UNAVAILABLE`；拒绝、取消和异常都必须回填配对的 `tool/result`，避免悬空 tool call 和日志断档。
 
-留下的缺口：门禁只能管住已经进入管线的调用，管不住工具本身绑死在哪个执行世界——`--stage 4` 的「硬编码本地 `vfs` 的真实工具=3/3」仍然成立，只换 fs 不换 subprocess 就会撕裂。第 19 课用能力缝隙的三角色与共享执行世界接这一段。
+门禁只管进入管线的调用，管不住工具在哪个执行世界运行；只换 fs 不换 subprocess 仍会撕裂。
 
 | 机制 | 语义 | 顺序敏感 | 失败姿态 |
 |---|---|---|---|
@@ -321,10 +285,10 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3
 
 ## 缺陷闭环与下一课
 
-- **P8 → 单调 guard**。MVP 证据：`--stage 3`「最终决策=allow（期望 deny）；`report.txt` 存在=true（期望 false）」。本课修法：把硬策略从「普通数组后者胜出」改成「单调 denial，取第一个拒绝」，并通过「审批之后、dispatch 之前」的位置保证副作用尚未发生。**安全边界不再依赖插件顺序**——这正是第 10 课练习用 10 种随机顺序验收的性质。还留下：权限预设与组合部署，交给 [第 23 课](/ai/harness/23-composition-and-trust)。
-- **P1 → 三段 waterfall + result emit**。MVP 证据：`stage1()` 把校验、执行、回填、结算焊在一起。本课修法：拆成 `pre-execute` / `execute` / `post-execute` 三段可插拔阶段加一个观察事件，加策略不再改主循环。还留下：跨层统一挂载点，交给 [第 22 课](/ai/harness/22-agent-loop-and-token-meter)。
-- **P10 伏笔**。`pipeline.ts` 里 `APPROVAL_UNAVAILABLE` 这类错误码是**类型化的**，不是字符串约定。这条线索在 [第 24 课](/ai/harness/24-invariants-and-regression) 讲「不变量前移」时回看：能靠类型表达的约束，就不要留给运行时断言。
+- **P8 → 单调 guard**。硬策略从普通数组的后者胜出改为单调 denial、取第一个拒绝，并固定在审批之后、dispatch 之前；安全边界不再依赖插件顺序。权限预设与组合部署交给 [第 23 课](/ai/harness/23-composition-and-trust)。
+- **P1 → 三段 waterfall + result emit**。`pre-execute` / `execute` / `post-execute` 与观察事件拆开了校验、执行、结果处理和结算；跨层统一挂载点留给 [第 22 课](/ai/harness/22-agent-loop-and-token-meter)。
+- **P10 伏笔**。`APPROVAL_UNAVAILABLE` 等错误码是类型化的，而非字符串约定；[第 24 课](/ai/harness/24-invariants-and-regression) 会继续讨论哪些约束应前移到类型。
 
-Part II-A 到此收口。13–18 用 Cordis 的五个概念、事件与管线，回答了 P1–P5 与 P8。回头看，它们几乎都是「Part I 里某行手写代码做不到的事」：**拆不开、撤不掉、顺序靠人、策略能互相洗掉**。
+13–18 用服务、依赖门控、可逆 effect、事件与管线处理了 P1–P5 和 P8，针对的是拆不开、撤不掉、顺序靠人、策略可互相覆盖这些结构问题。
 
 下一批进入运行时与数据平面：[19 · 能力缝隙三角色](/ai/harness/19-capability-seams)。它要补上第 14 课留下的那个洞——只换 fs 不换 subprocess，执行世界仍会撕裂。

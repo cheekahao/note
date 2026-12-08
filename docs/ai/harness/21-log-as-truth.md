@@ -1,6 +1,6 @@
 # 21 · 日志即真相：投影、`surfaceOp` 与格式迁移
 
-> **一句话结论**：压缩的正确语义是"改 surface，不删日志"——日志只追加，送模历史与 UI 都是它的投影，审计则直接读日志本身。
+> **一句话结论**：压缩不删除或改写已有日志，而是追加摘要与可见性事件，让后续 surface 投影隐藏旧节点；送模历史与 UI 都是日志的投影，审计仍能读到原始事件。
 >
 > **对照缺陷：P6（压缩即删除）、P7（消息数组即状态）**
 >
@@ -10,27 +10,11 @@
 
 ## 本课要回答的问题
 
-第 20 课把提示做成了可重建的段集合，还让 durable 块拥有全部响应文本——「模型看到什么」第一次有了可复现的前提。但那个前提要求存在一份能重建的原始记录，而 MVP 的状态就是内存数组加 `session.json`：`--stage 2` 压缩一次，「被丢弃的消息=N 条，无任何日志可查」，覆盖写回后压缩前版本也一起没了。本课接手 P6 与 P7，回答「不删历史，压缩还能不能省 token」。
+第 08、09 课已经建立了基本判断：删除式压缩会破坏可重建性，消息数组不能同时充当唯一状态，事件日志、seq、checkpoint 和相邻迁移是恢复与 fork 的基础。在此之上，dsh 还要回答三个实现问题：
 
-Part I 第 08 课的压缩很朴素：把前 N 条消息换成一条摘要，然后 `messages = [summary, ...rest]`。跑起来没问题，但它一次丢掉了三样东西：被压掉的内容无法审计、旧版本无法回滚、fork 无法说清"我和父分支共享哪一段"。
-
-于是本课的核心问题只有一个，但很尖锐：
-
-1. 压缩之后，怎么同时做到"模型看到的是摘要"与"审计能看到完整历史"？
-2. 为什么"消息数组即状态"（P7）会让 fork / resume / 遥测全部失去依据？
-3. 日志格式升级时，怎么保证旧客户端不会给出**错误的**历史，而不是干脆读不了？
-
-原文称这是"全课最漂亮的一次架构兑现"：它用一个叫 `surfaceOp` 的字段，同时解决了 P6 与 P7。
-
-## 本课的逻辑主线
-
-1. **因为**第 20 课已经让「模型看到什么」可重建，**所以**必须存在一份可供重建的原始记录；而 MVP 的 `--stage 2` 用 `state.messages.splice(0, 10, summary)` 压缩，「被丢弃的消息=N 条，无任何日志可查」——P6 就诞生在这一行。
-2. **但**「不删」只是必要条件：`session.json` 被整份覆盖写回、没有 seq，`forkA/forkB` 无法表达共同祖先，**所以**状态必须从「消息数组」换成「带 seq 的 append-only 事件日志」，这就是 P7。
-3. **而**留全量日志之后，压缩只能换语义——不改日志、只改 surface，**所以**有了 `surfaceOp: { op:'replace', startSeq, endSeq }` 的遮蔽声明，「模型看摘要」与「审计看全文」同时成立。
-4. **又因为**一次压缩要防并发、要能回溯摘要来源、要能释放锁，**所以**它落成四事件序列：`compaction/start` → `compaction/summary`（带 `sourceEventSeqs`）→ `user/message` + `surfaceOp` → `compaction/end`，而不是一条 replace；摘要的内容本身同样是工程——八节固定结构、空节写 `(none)`、保留精确事实、指令放最后一条 user message 吃缓存。
-5. **因此**格式演进只能在读取侧做：`SESSION_FORMAT_VERSION` 加相邻单步 vN → vN+1 迁移链，未知且必需的事件必须拒读（`ignorable`），否则旧客户端会用残缺历史给出「看起来正常但错误」的答案。
-
-本课交付物：log → surface → projections 三层结构，压缩改 surface 不改日志；`--stage 2` 的「无任何日志可查」与「无共同祖先 seq」两条断言被推翻。
+1. dsh 怎样用 `surfaceOp` 精确表达“摘要替代了哪一段可见历史”？
+2. 一次压缩为什么需要四个事件，而不是追加一条摘要就结束？
+3. 投影缓存、失败尝试、未知事件拒读和格式迁移，怎样保证长期会话仍然可信？
 
 ## 概念澄清
 
@@ -42,70 +26,43 @@ Part I 第 08 课的压缩很朴素：把前 N 条消息换成一条摘要，然
 | **surfaceOp** | 事件上的一个字段，声明该事件如何改变 surface；只有 5 类 surface 事件带它，压缩用 `replace{startSeq, endSeq}` | 把「遮蔽」变成可计算、可校验的声明 | 遮蔽范围不可解释；两个压缩并发改 surface，区间互相踩踏 |
 | **格式迁移** | 按 `SESSION_FORMAT_VERSION` 只做相邻单步 vN → vN+1 的转换包，串成链；committed generation 永不改名删除 | 让格式演进只需 n 个迁移包，每步可单独测试与回滚 | 旧客户端静默跳过未知事件，用残缺历史给出「看起来正常但错误」的答案 |
 
-- **依赖关系**：
-  - 日志先于一切：surface 与所有投影都从它派生；删日志等于同时废掉可审计与可重建。
-  - surface 是日志与投影之间的中间层：投影读 surface，压缩改 surface，两者都不碰日志原文。
-  - `surfaceOp` 是「改 surface」的唯一合法声明，且落在被追加的事件上，所以遮蔽本身也进日志、可校验。
-  - 格式迁移只作用在读取侧：日志仍是真相，迁移让旧版本正确读懂新格式，而不是改写已提交的历史。
-
 ## 核心原理
 
-### 如果没有这个机制会怎样
+### 从 Part I 模型到 dsh：新增了什么
 
-主线第 1、2 条断言「压缩 = 删除」与「数组即状态」是同一条链上的两个失败点。先把这个反例的连锁反应摆出来，后面的三层结构才有对照物。
-
-先看反例的因果链。假设状态就是一个数组：
-
-```js
-// 反例：数组既是状态，也是历史
-state.messages.splice(0, 10, summary);   // 压缩 = 删除
-```
-
-由此连锁出三个问题：
-
-| 动作 | 反例下的结果 | 后果 |
+| 问题 | Part I 已建立 | dsh 的新增实现 |
 |---|---|---|
-| 压缩 | 前 10 条被物理删除 | 无法审计、无法回滚 |
-| 保存 | 整份数组覆盖 `session.json` | 压缩前版本丢失，无版本可迁移 |
-| fork | 复制数组、截断到某下标 | 无 seq，无法表达共同祖先 |
+| 历史与视图 | append-only log、surface、messages 投影 | `surfaceOp` 成为事件上的显式可见性声明 |
+| 压缩来源 | 摘要应能追溯到被替代的历史 | `sourceEventSeqs` 精确引用来源节点 |
+| 并发 | 同一 session 需要避免并发压缩 | `compaction/start` / `end` 构成持久锁 |
+| 投影性能 | 全量重放简单但会变慢 | 增量缓存、derived generation 与 fresh array |
+| 失败尝试 | 审计历史与模型历史不应混同 | `assistant/attempt` 留日志但不进模型历史 |
+| 格式兼容 | 相邻单步迁移、committed generation 不删除 | 未知必需事件 `ignorable` 契约与具体格式包 |
 
-这就是 P6 与 P7 的合流：**删除式压缩**让历史不可追，**数组即状态**让历史没有身份。
+### log → surface → messages：在 dsh 中的读取路径
 
-### 事件溯源：log → surface → messages
-
-反例的根因是「一份数据同时当状态与历史」。这一节给出三层分离的形状，并回答主线第 2 条留下的问题：fork 为什么必须靠 seq，而不是数组下标。
-
-正确的结构是三层，且只有最底层是真相：
-
-```text
-log      = [e1, e2, e3, ...]        ← 唯一真相，只追加
-surface  = fold(log, projection)    ← 当前可见 surface
-messages = derive(log)              ← 送模历史（又一个投影）
-```
+dsh 仍采用第 09 课的三层结构，只有最底层是真相：
 
 ```mermaid
-flowchart LR
-    E["不可变事件日志<br/>只追加、有 seq"] --> S["surface：当前可见跨度"]
-    S --> M["deriveMessages()：送模历史"]
-    E --> A["审计 / 回放 / 转写"]
-    E --> F["fork / resume：按 seq 派生"]
-    C["压缩"] -.->|"surfaceOp: replace 遮蔽"| S
-    C -.-x E
+flowchart TD
+    C["压缩追加事件"] --> E["事件日志（唯一真相）"]
+    E --> S["surface：可见跨度"]
+    S --> M["messages：送模投影"]
+    E --> P["审计 / fork / resume"]
+    C -.->|"replace"| S
 ```
 
-图里那条被划掉的虚线是关键：压缩**不指向**日志，只指向 surface。一旦你想"压缩时删日志"，就已经偏离了这套架构。
+图中指向日志的实线表示压缩也会追加事件；指向 surface 的虚线表示它改变的是后续投影的可见性，而不是删除日志原文。`surfaceOp` 不是绕过日志的暗门，而是随事件一起写入、可供校验的声明。
 
-`docs/architecture.md` 的不变量（约 130 行）写得极简：
+第 09 课的不变量在 dsh 中仍然适用：
 
 > **Model-visible means logged.** Every model request must be reconstructable from the log. New model-visible inputs require session events.
 
-三句话三个层次：模型能看到的东西必须进过日志；每一次模型请求都能从日志重建；新增的模型可见输入必须有对应事件类型。第三条最容易被违反——随手往请求里塞一段动态文本，就破坏了可重建性。
+容易被违反的是第三句：随手往请求里塞一段没有对应事件的动态文本，就会破坏可重建性。
 
-### 压缩 = 改 surface：四事件序列
+### 压缩 = 追加可见性声明：四事件序列
 
-三层结构确定了「谁能被改」，还没确定「压缩具体怎么改」。这一节把主线第 3、4 条落成四个事件，重点是 `compaction/start` 的持久锁与 `sourceEventSeqs` 的可回溯。
-
-一次成功压缩不改日志，只做一次 surface 变换：用**一个 summary 节点替换选中的 surface 跨度**。它由四个事件组成：
+一次成功压缩不删除、不改写已有日志，而是追加一组事件，并在后续投影中用**一个 summary 节点替换选中的 surface 跨度**。它由四个事件组成：
 
 ```text
 compaction/start        （持久锁：阻止同 session 并发压缩）
@@ -128,8 +85,6 @@ compaction/end          （释放锁）
 surface 事件一共只有 **5 类**（`system/message`、`developer/message`、`user/message`、`assistant/message`、`tool/result`），**每一类都必须带 `surfaceOp`**；log-only 事件则禁止带。`surfaceOp` 的两种取值是 `'append'` 与 `{ op: 'replace', startSeq, endSeq }`——绝大多数事件是 `append`，`replace` 专为压缩而存在。范围化表达让"遮蔽"成为可计算、可验证的声明，而不是"哪几条被删了我也不记得"。
 
 ### 摘要本身是提示词工程
-
-surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」。这一节回答后半段：八节结构与三条元规则如何保证下游能续接，以及指令为什么必须放在最后一条 user message。
 
 `COMPACTION_INSTRUCTION` 要求输出八节固定结构：
 
@@ -154,8 +109,6 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 ### 投影与 surface 的四个细节
 
-四事件序列说明压缩怎么写，投影细节说明它怎么被读。这一节回答「同一份日志怎样同时服务送模与审计」，其中 `ignorable` 拒读是主线第 5 条在读取侧的落点。
-
 | 细节 | 内容 | 为什么重要 |
 |---|---|---|
 | `deriveMessages()` | 沿 surface 有序 seq 投影；返回 fresh array + 共享的 deep-frozen `Message` | 调用方无法篡改共享对象，投影不可变 |
@@ -167,18 +120,15 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 ### 持久化与迁移
 
-投影的四个细节都在单进程内成立，跨进程与跨版本还得另设保证。这一节补主线第 5 条的后半段：单写者、`assertContiguous`、相邻单步迁移链、committed generation 永不改名删除。
+第 09 课已经讲过单写者、`assertContiguous`、相邻单步迁移、committed generation 和“快照不能超前日志”。在 dsh 中读这些实现时，重点核对它们落在哪一层：
 
-- 一次完成的 flush 才算屏障；每 session 单写者；追加批次连续（`assertContiguous`）。
-- 格式有 `SESSION_FORMAT_VERSION`；迁移只做**相邻单步** `vN → vN+1`，多个迁移包串成链。
-- 已提交的 generation **永不改名、永不删除**。
-- `session-projection` 给出"从已提交事件折叠出的当前值"，并标注"反映到的最后事件 seq"；**日志仍权威**，checkpoint 只会落后、不会超前。
+- `SESSION_FORMAT_VERSION` 是格式契约的单一来源；
+- `session-format-v0-to-v1/` 等目录把每一步迁移做成独立包；
+- `session-projection` 记录投影对应的最后事件 seq，恢复时从已提交日志补齐落后部分。
 
-相邻单步的好处是组合性：n 个版本只需要 n 个迁移包，而不是 n² 个"任意版本到任意版本"的转换器；每一步都可单独测试、单独回滚。
+相邻单步的价值仍是组合性：n 个版本只需要 n 个迁移包，而不是 n² 个“任意版本到任意版本”的转换器。实验时应实际运行或阅读一个迁移包及其测试，确认它不修改源 generation，并分清“读取时的逻辑转换”和“持久化层发布后继 generation”分别由谁负责。
 
 ### 不变量的适用边界
-
-迁移链解决了格式演进，却带出一个措辞问题：到底什么必须进日志。这一节修正「模型可见即可重建」的绝对化表述，给出 skills 与 `dsh_*` 两个已验证例外，也是本课对第 20 课 durable 块归属的收尾。
 
 这里要修正一个常见的绝对化表述："模型可见即可重建"约束的是**送模内容**，不是所有元数据。两个已验证的合法例外：
 
@@ -189,7 +139,7 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 ## dsh 源码精读
 
-这一节验证主线第 3、4、5 条：`region.ts:513` 的 `surfaceOp: replace` 写入点证明压缩改的是 surface，`summarizer.ts:35` 的 `COMPACTION_INSTRUCTION` 证明摘要是指令工程，`packages/session/session-format-v0-to-v1/` 证明迁移按相邻单步走。它没证明的是「遮蔽区间永远不重叠」——并发压缩的互踩只能靠 `compaction/start` 的持久锁在运行时挡住，静态读代码看不出来。
+源码重点核对 `surfaceOp: replace` 的写入点、`COMPACTION_INSTRUCTION` 和相邻单步迁移包。静态阅读不能证明遮蔽区间永不重叠；并发互踩仍要靠 `compaction/start` 的持久锁在运行时阻止。
 
 | 锚点 | 读什么、为什么关键 |
 |---|---|
@@ -204,11 +154,9 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 
 `docs/architecture.md` 段落还写明：`assistant/message` 内嵌紧凑 timed stream，`assistant/attempt` 保留失败/重试/取消/流错尝试但不加模型历史，fork / resume / transcripts / telemetry / persistence 全部从这些 durable settlements 派生——第 09、11 课手写时漏掉的东西一次补齐。
 
-读源码时的建议顺序：先 `surface.ts` 建立类型直觉，再 `region.ts:513` 看写入，最后 `index.ts:778` 看读取。写入与读取分开读，才能体会"同一份日志、两种视图"。
+建议先读 `surface.ts` 的类型，再看 `region.ts:513` 的写入和 `index.ts:778` 的读取，对照同一份日志如何产生两种视图。
 
 ## 权衡与失效模式
-
-三层分离的收益是可审计，代价都落在「日志会一直长」与「投影会滞后」这两端。这一节五条里，摘要投毒与拒读代价分别是主线第 4、5 条的直接反面：前者说明摘要不能当真相，后者说明兼容要用可用性去换正确性。
 
 - **append-only 的代价**：日志会一直长；需要压缩、溢出、投影缓存来控制读放大，但**不能删原始事件**。存储成本换来可审计性，这是有意识的交换。
 - **压缩并发**：`compaction/start` 是持久锁，两个压缩同时改 surface 会破坏遮蔽区间；必须等到 `compaction/end`。锁失效的后果是区间错乱，而不是简单报错。
@@ -217,8 +165,6 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 - **投影缓存滞后**：checkpoint 只落后不超前，读取方必须能接受"我看到的不是最新"，否则会把缓存当真相。
 
 ## 四层定位
-
-把 log / surface / messages 放回四层，投影落在 Context，摘要指令落在 Prompt，触发落在 Loop。这一节的判据是「长会话约束丢失」该先问哪一层：压得太早是 Loop 问题，摘要漏字段是 Prompt 问题，写不进去是 Harness 问题。
 
 | 层 | 本课的落点 |
 |---|---|
@@ -232,7 +178,7 @@ surface 变换解决了「遮蔽哪一段」，没解决「摘要里写什么」
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '1075,1090p' packages/core/session/src/index.ts
 sed -n '500,515p'   packages/compaction/compaction-basic/src/region.ts
 sed -n '30,55p'     packages/compaction/compaction-basic/src/summarizer.ts
@@ -240,8 +186,8 @@ sed -n '126,134p'   docs/architecture.md
 ls packages/session/ | grep 'format' | tr '\n' ' '
 
 # 与手写标本并排对照
-node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 2
-cat /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-1b-context-to-harness.md | grep -A6 'append-only 日志'
+node $NOTE_REPO/dsh-agent-course/mvp/harness-mvp.mjs --stage 2
+cat $DSH_REPO/dsh-agent-course/part-1b-context-to-harness.md | grep -A6 'append-only 日志'
 ```
 
 **预期观察**：
@@ -253,7 +199,7 @@ cat /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-1b-context-to-harn
 5. `ls | grep format` 应看到形如 `session-format-v0-to-v1` 的目录——每个目录就是一个相邻单步迁移包。
 6. `--stage 2` 的输出是本课的反面证据：注意"被丢弃的消息"与"无日志可查"两处措辞。
 
-**对照练习**：把 Part I 第 08 课 `scratch-08.mjs` 的 `covers: [1,2,3]` 与 `region.ts` 的 `replace{startSeq, endSeq}` 并排。两者都做了"遮蔽"，但工业版多了三件事：
+**对照练习**：把第 08 课“摘要需要记录来源范围”的思考答案，与 `region.ts` 的 `replace{startSeq, endSeq}`、`summary/sourceEventSeqs` 并排。教学版只要求表达“替代了哪些历史”，工业版还多了三件事：
 
 1. **持久锁**（`compaction/start`）防止并发压缩互踩；
 2. **摘要节点引用源事件**（`sourceEventSeqs`），让摘要可回溯；
@@ -270,13 +216,13 @@ cat /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-1b-context-to-harn
 
 ## 本课小结
 
-1. 三层结构：`log` 是真相、`surface` 是可见跨度、`messages` 是送模投影（主线 1、2）。
-2. 压缩 = `surfaceOp: replace` 的四事件序列；日志一条不删，审计与回放全部保留（主线 3、4）。
-3. 摘要是指令工程：八节 + 空节 `(none)` + 保留精确事实 + 不提"本次压缩" + 放最后吃缓存（主线 4）。
-4. 迁移只做相邻单步，committed generation 永不改名删除；checkpoint 只落后不超前（主线 5）。
-5. 不变量边界：约束的是"送模输入可重建"，不是所有元数据（skills、`dsh_*` 是合法例外）（主线 5）。
+- `log` 是真相，`surface` 决定可见跨度，`messages`、UI、审计与 fork 都是不同用途的投影。
+- 压缩通过 `surfaceOp: replace` 和 start / summary / message / end 四事件遮蔽旧节点，不删除原始日志；持久锁与 `sourceEventSeqs` 分别保证并发安全和来源可追溯。
+- 摘要质量取决于固定结构、空节占位、精确事实和前缀亲和；摘要本身不是真相，关键事实要能回到源事件。
+- 增量投影控制读放大，未知必需事件拒读避免残缺历史被静默采用；格式迁移与 checkpoint 都不能取代日志的权威地位。
+- “模型可见即可重建”约束进入模型的输入，而非所有元数据；skills 与 `dsh_*` 是已说明的例外。
 
-留下的缺口：日志成了唯一真相，可驱动它产生事件的主循环还没被拆开——装配、请求、校验、执行、回填这五件事仍焊在 `stage1()` 一个函数里，预算只有测试代码里的 `< 12`，第 22 课接这段。
+日志成为唯一真相后，还需要拆解按序产生事件的主循环：`stage1()` 仍把装配、请求、校验、执行和回填放在一个函数里。下一课讨论循环状态机与成本计量。
 
 ## 自测
 
@@ -322,8 +268,8 @@ cat /Users/cheeka/code/deepseek-harness/dsh-agent-course/part-1b-context-to-harn
 
 ## 缺陷闭环与下一课
 
-- **P6 → MVP 证据 → 本课修法**：`--stage 2` 输出"被丢弃的消息=N 条，无任何日志可查"。`surfaceOp: replace` 让压缩遮蔽旧节点而**不删除任何日志**，审计/回放/撤销全部保留；`COMPACTION_INSTRUCTION` 解决"摘要丢关键信息"，`compaction/start` 锁解决并发。
-- **P7 → MVP 证据 → 本课修法**：`session.json` 长度=N 字节但压缩前版本已丢失；`forkA/forkB` 无共同祖先 seq。`SessionEvent` 单一真相 + 有序 seq，使 fork/resume/遥测/迁移/转写全是派生；相邻单步迁移链与"committed generation 永不改名删除"让格式演进可逆。
-- **P10 伏笔**：`ignorable` 拒读与 `SESSION_FORMAT_VERSION` 是**类型/契约层面**的不变量，不只是运行时断言（第 24 课）。
+- **P6**：`--stage 2` 的"被丢弃的消息=N 条，无任何日志可查"来自删除式压缩。`surfaceOp: replace` 只改变后续投影的可见性，审计、回放与撤销仍可读原始事件；摘要指令和 `compaction/start` 分别处理信息丢失与并发。
+- **P7**：覆盖写回与缺少 seq 使旧版本和共同祖先丢失。`SessionEvent` 与有序 seq 让 fork、resume、遥测、迁移和转写都从日志派生，相邻单步迁移负责格式演进。
+- **P10**：`ignorable` 拒读与 `SESSION_FORMAT_VERSION` 同时属于类型和读取契约，第 24 课继续讨论不变量的保证位置。
 
-下一课转到驱动这一切的引擎：[第 22 课 · 主循环 turn/step 状态机与 Token 计量](/ai/harness/22-agent-loop-and-token-meter)。那一课要回答"这个任务最多花多少钱"，以及为什么这个问题在当前架构里没有单一常量答案。
+下一课：[第 22 课 · 主循环 turn/step 状态机与 Token 计量](/ai/harness/22-agent-loop-and-token-meter)，讨论主循环如何结算，以及成本为什么没有单一常量上限。

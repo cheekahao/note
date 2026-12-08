@@ -10,9 +10,7 @@
 
 ## 本课要回答的问题
 
-第 13 课交付的是索引，不是实现：它把 P1–P10 指派到 14–18 课，并声明五概念链条的第①环是「服务有稳定 key」，却没有给出一行注册代码。缺口就在这里——第①环空着，后面四环全部落不了地：依赖没有可声明的地址，事件没有可挂载的上下文。
-
-本课接手第①环：把执行世界从工具函数里剥离成一个按 key 查找的 Provider，让「换一个远程沙箱」从「改三个工具」变成「换一个 `ctx` key」，同时把 `stage1()` 焊死的五个职责拆成可独立替换的服务。
+稳定 key 是依赖声明和事件挂载的前提，但只有概念映射还没有注册实现。服务仓库把执行世界从工具函数里剥离成按 key 查找的 Provider，让「换一个远程沙箱」变成作用域内的替换；`stage1()` 焊死的职责也才能拆成可独立替换的服务。
 
 MVP 的 `runTool()` 用 `switch (call.name)` 分发，每个分支直接对本地 `vfs` 调 `read` / `write` / `list`。它跑得很好，直到你想做三件事中的任何一件：
 
@@ -20,21 +18,11 @@ MVP 的 `runTool()` 用 `switch (call.name)` 分发，每个分支直接对本�
 2. 给 subagent 一个只读的、隔离的文件视图；
 3. 在测试里注入一个内存文件系统。
 
-这三件事在 MVP 里都要**改工具本身**。如果工具是 3 个，就要改 3 处；如果是 20 个，就要改 20 处；而且每改一次，schema、描述、回填格式都要重新检查一遍。
+严格说，MVP 的 `vfs` 已经是 `runTool(call, vfs)` 的参数，测试可以传入内存对象，并非只能使用 `makeVfs()`。但调用方必须知道并传递这个具体对象，三个分支也直接依赖它的方法；没有稳定服务地址、作用域覆盖和统一生命周期。因此，做上述三件事仍要改调用链或分发逻辑，而不是在某个作用域替换 Provider。
 
-所以本课的问题是：**要让「换个远程沙箱」变成一次配置改动而不是改三个工具，最低需要什么结构？**
+所以本课的问题是：**要让“换个远程沙箱”或“给子代理一个只读视图”变成作用域内的一次服务替换，最低需要什么结构？**
 
-MVP 的失败现象很直白：`--stage 4` 报告「硬编码本地 `vfs` 的真实工具=3/3，换执行世界需改动全部」。注意这个 3/3——它不是「大部分耦合」，而是**全部耦合**。只要还有一个工具直接 `import fs`，执行世界就没有真正可替换。
-
-## 本课的逻辑主线
-
-1. **因为** MVP 的 `runTool()` 用 `switch (call.name)` 分发、每个分支直接调本地 `vfs`，**所以**工具与执行世界是同一个函数体，`--stage 4` 的 3/3 是「全部耦合」而不是「大部分耦合」。
-2. **因此**把「谁提供能力」从编译期 import 改成运行时 key 查找（`ctx.tools` / `ctx.llm` / `ctx.sessions` / `ctx.systemPrompt`），N 个工具 × M 个执行世界的改动点就从 N×M 收敛到 1 处。
-3. **但** key 只是地址，不是实现：Provider 换掉之后，工具的 schema、描述、回填格式必须一个字节都不变，否则「换 Provider 不改工具」不成立。
-4. **而** Context 是可实例化的作用域而不是进程级单例，**所以**子 Context 能覆盖父级的 Provider——subagent 的只读视图与测试的内存 fs 都不需要改任何工具。
-5. **因此** `Service` 基类把「构造即注册、随 fiber 卸载」写进构造函数，这条预埋在第 16 课的 `effect()` 里成为 P3 的答案；但谁先加载仍无人决定，那由第 15 课的 `inject` 接手。
-
-本课交付物：`ctx.tools` 等四个稳定 key 的契约、Consumer → key ← Provider 的三段图、`Service` 的构造即注册语义，以及 P5 从 3/3 耦合收敛到 1 处改动的验收口径。
+`--stage 4` 现在输出 `runTool() 内有 3 处直接 vfs 调用`。这个数字只说明分发函数的耦合点，不表示三个工具各自 `import fs`，也不表示完全不能注入假对象。
 
 ## 概念澄清
 
@@ -43,37 +31,28 @@ MVP 的失败现象很直白：`--stage 4` 报告「硬编码本地 `vfs` 的真
 | **Plugin = Service** | 向共享 context 贡献服务、监听器、提示段的对象；构造即注册，随所属 fiber 卸载 | 让「注册」与「卸载」共享同一次安装，而不是两个需要人记得的动作 | 每个插件都要自己记得注销，忘记注销成为一整类 bug |
 | **Context（服务仓库）** | 可实例化的作用域对象，每个自带一份服务视图；不是进程级全局单例 | 让子作用域覆盖父级服务而不污染兄弟作用域 | 全局只有一份 fs，subagent 的只读视图与测试隔离都无从谈起 |
 | **稳定 key** | 服务挂在 `ctx` 上的字符串地址：`ctx.tools`、`ctx.llm`、`ctx.sessions`、`ctx.systemPrompt` | 两端只共享一个字符串契约，Consumer 不必 import 具体实现 | 依赖退回编译期硬连线，N 个工具 × M 个执行世界，改动点接近 N×M |
-| **Provider** | 某个 key 背后真正读写执行环境的实现；同一 key 在不同作用域可由不同 Provider 提供 | 换执行世界只换 Provider，工具的 schema、描述、回填格式不变 | 测试只能 mock 模块路径、一重构就断；换沙箱要改遍全部工具 |
-
-- **依赖关系**：Context 先存在，才有「往哪挂」；稳定 key 是挂在 Context 上的地址，Provider 是填进这个地址的实现。
-- **角色分工**：`Plugin = Service` 是把 Provider（或监听器、提示段）装进 Context 的动作本身；Consumer、Key、Provider 三者里，只有 Consumer 不认具体实现。
-- **承接**：本课只解决「挂在哪」，key 之间「谁先就绪」交给下一课的 `inject`。
+| **Provider** | 某个 key 背后提供具体能力的实现；同一 key 在不同作用域可由不同 Provider 提供 | 消费方按稳定地址取能力，不必 import 具体实现 | 测试只能 mock 模块路径、一重构就断；作用域之间无法替换实现 |
 
 ## 核心原理
 
 ### 先看没有服务仓库的世界
 
-主线第 1 条说耦合是「全部」而不是「大部分」，要确认这一点得先看缺席时依赖长什么样。这里要小心一个常见的叙述陷阱：**把「通常的写法」当成「dsh 的现状」**。
+如果工具直接 `import` 本地 fs 或 `child_process`，每增加一种执行环境，都可能要修改多个工具。即使把实现作为参数传入，如果没有稳定地址和统一生命周期，调用方仍要知道该创建、传递和销毁哪个对象。
 
-通常的写法（也是最直觉的）是：拆成 `tool-bash`、`tool-read`、`tool-write` 三个模块，每个模块直接 `import` 本地 fs，`tool-bash` 再直接 `import` 本地 `child_process`。后果有三个：
+服务仓库解决的是更基础的问题：**能力在哪里注册、消费方从哪里取得、作用域之间如何隔离、卸载时由谁回收。**
 
-- **N×M 爆炸**：N 个工具 × M 个执行世界，改动点接近 N×M；
-- **测试只能 mock 模块**：mock 路径与真实 import 路径绑定，重构就断；
-- **作用域无法隔离**：全局只有一份 fs，subagent 想只读也做不到。
-
-**dsh 恰好不是这样写的**，这反而让证据更硬。`packages/shell/tool-bash/src/index.ts` 的文件头注释第一句就是：
-
-```text
-Model-facing Consumer of the `ctx.shell` capability seam.
+```mermaid
+flowchart LR
+    A["插件安装"] --> B["向 Context 的稳定 key 注册能力"]
+    C["消费方"] -->|"按 key 获取当前作用域实现"| B
+    B --> D["随所属 fiber 卸载"]
 ```
 
-它的 import 里没有 `node:child_process`，执行经由 `@deepseek-ai/dsh-shell`、`dsh-sandbox`、`dsh-subprocess` 这层服务；`packages/fs/tool-fs/src/read.ts` 对文件系统也只 `import type {} from '@deepseek-ai/dsh-fs'`（服务契约的类型），不做本地 IO。换句话说，这个仓库已经把「工具」与「执行世界」拆开了——本课要讲的是它靠什么拆开的。
+至于文件系统、shell 和 subprocess 怎样组成一个可替换的“执行世界”，是第 19 课的能力缝隙主题。本课只需要理解：没有服务仓库，Provider 就没有统一的挂载和查找位置。
 
 ### 服务以稳定 key 挂载
 
-上一节说明了编译期硬连线会 N×M 爆炸，这一节给替代方案，并指出主线第 2 条的落点是哪四个 key。
-
-Cordis 的做法是把「谁提供能力」变成运行时的 key 查找：
+Cordis 把「谁提供能力」变成运行时的 key 查找：
 
 ```text
 ctx.tools      → 工具注册表（谁注册了哪些工具、怎么执行）
@@ -82,23 +61,21 @@ ctx.sessions   → 会话日志与投影
 ctx.systemPrompt → 提示段装配
 ```
 
-消费者不再 `import` 具体实现，而是向 context 要 `ctx.tools`；Provider 也不再被谁 import，而是把自己注册成 `ctx.tools`。两端只共享一个**字符串契约**。
+消费者不再 `import` 具体实现，而是向 context 查找服务；Provider 把自己注册到某个稳定 key。两端只共享 key 和接口契约。以 `ctx.tools` 为例，它承载的是工具注册表，不等于“所有工具的执行器都叫 tools”。
 
 ```mermaid
 flowchart LR
-    CBASH["Consumer<br/>tool-bash"] --> K["ctx.tools<br/>稳定 key"]
-    CREAD["Consumer<br/>tool-read"] --> K
-    VFS["Provider<br/>本地 vfs 执行器"] --> K
-    SAND["Provider<br/>远程沙箱执行器"] --> K
+    TOOL["工具插件"] -->|"注册工具定义"| K["ctx.tools"]
+    LOOP["Agent Loop"] -->|"解析并调用工具"| K
+    FS["文件系统服务"] -->|"注册到 ctx.fs 等能力 key"| Ctx["当前 Context"]
+    TOOL -->|"执行时消费能力 key"| Ctx
 ```
 
-图中关键的一点是：**Consumer 不认识任何 Provider**。连线是「Consumer → key ← Provider」的两段式，而不是 Consumer 直连 Provider；运行时按 key 解析出当前作用域的 Provider。MVP 缺的正是中间这一段和右半边。
+图中要区分两类关系：工具定义注册到 `ctx.tools`，而工具执行所需的文件、shell 等能力通过各自的服务 key 获取。**Consumer 不直接 import Provider**；运行时按 key 和当前作用域解析实现。MVP 缺的正是这层稳定解析和生命周期，而不是简单的 `vfs` 参数。
 
 ### 两个性质
 
-三段图给出结构，结构本身还不等于收益。本节把收益收敛成两条——接口与实现解耦、实现可替换且作用域可控；后者顺便回答「服务仓库为什么不是全局单例」。
-
-原文把收益收敛成两条：
+收益有两条：
 
 1. **接口与实现解耦**。`tool-bash` 消费的是「在某个执行世界里跑命令」这个契约，不感知本地路径语义。它不需要知道对面是 `vfs`、容器还是 SSH。
 2. **实现可替换且作用域可控**。服务挂在一个 Context 上，子 Context 可以覆盖父级服务而不影响兄弟作用域——这正是 subagent 上下文隔离与测试隔离的基础。
@@ -117,9 +94,7 @@ flowchart TB
 
 ### Plugin = Service
 
-前两节都站在 Consumer 一侧看 key，本节换到 Provider 一侧：服务怎么被放上去。定义里「贡献」二字是主线第 5 条的起点，也解释了 `Service` 为什么要在构造时就绑定生命周期。
-
-原文的定义需要逐字读：
+从 Provider 一侧看，「贡献」解释了 `Service` 为什么在构造时就绑定生命周期。定义需要逐字读：
 
 > 插件不是「在某处被 import 的模块」，而是**向共享 context 贡献服务的对象**。
 
@@ -130,31 +105,22 @@ flowchart TB
 
 `Service` 基类的构造函数里就完成了注册，并在所属 fiber 卸载时自动移除。注意这里已经埋下了第 16 课的答案——**注册与卸载不是两件事，而是一次安装的两端**。
 
-### 为什么这回答 P5
+### 服务仓库解决了哪一部分 P5
 
-机制齐了，还差一步验收：把 MVP 那行 `case 'read_file': return vfs.read(...)` 逐字对照，看它被拆成了哪三个角色。
+回到 MVP 的 `case 'read_file': return vfs.read(...)`。服务化之后，工具可以从当前 Context 取得文件系统服务，而不必在分发函数里持有固定的 `vfs` 对象：
 
-回到 MVP 的那行代码：
+| 角色 | 负责什么 | 本课是否展开 |
+|---|---|---|
+| Context 与稳定 key | 提供查找、作用域和生命周期 | 是 |
+| Consumer | 声明依赖并调用服务接口 | 只建立概念 |
+| Provider | 实现某个服务 | 只建立概念 |
+| Definition 与跨能力执行世界 | 规定方法契约、非功能语义，以及 fs/shell/subprocess 的一致性 | 第 19 课 |
 
-```js
-case 'read_file': return vfs.read(...)
-```
-
-「工具」和「执行世界」被写进了同一个函数体。拆成服务仓库后：
-
-| 角色 | 在 dsh 里是谁 | 知道什么 | 不知道什么 |
-|---|---|---|---|
-| Consumer | 工具定义 | 我要读一个路径 | 这个路径在本地还是远端 |
-| Key | `ctx.tools` | 谁注册了什么 | 具体实现 |
-| Provider | 执行器 / 文件系统服务 | 怎么真正读写 | 谁在调用、为什么调用 |
-
-换 Provider 时，工具的 schema、描述、回填格式全部不变。这不是「设计得比较优雅」，而是**改动点从 N 处收敛到 1 处**的可测量收益。
+因此，本课的验收不是“已经完成执行世界迁移”，而是：**替换实现时有了统一的注册和查找位置，子作用域可以覆盖父级实现，卸载时服务能自动移除。** 只把 `vfs` 换成 `ctx.fs.read()`，并不自动证明 fs 与 shell 已共享同一个远程环境；那是第 19 课要处理的完整性问题。
 
 ## dsh 源码精读
 
-三段图与「Plugin = Service」都是判断，需要源码核对。本节读三个文件：`service.ts` 看注册怎么绑到 fiber，`context.ts` 看作用域从哪来，`tools/src/index.ts:98-100` 看一个真实服务如何同时用到三课机制。
-
-这几个文件验证主线第 5 条：`Service` 的类注释写明「立即注册 + 随 owning fiber 自动移除」，注册与卸载确实被绑在同一次安装上。它没证明什么：没证明换掉 Provider 之后工具真的不用改——只换 fs 不换 subprocess 仍然撕裂，那要等第 19 课的三角色与共享执行世界。
+`Service` 的类注释写明「立即注册 + 随 owning fiber 自动移除」，注册与卸载被绑在同一次安装上。这不能证明换掉 Provider 后工具一定不用改：只换 fs 不换 subprocess 仍然会撕裂，需要第 19 课的三角色与共享执行世界。
 
 ### `vendor/cordis/src/service.ts:1-40`：服务基类的契约
 
@@ -182,7 +148,7 @@ export abstract class Service<out T = never> {
 - **`init` / `check` / `invoke` 三个 symbol** 是基类预留的三个扩展点：构造后要跑的初始化、提供给 `ctx.provide()` 的可用性判定、让服务本身可被调用（例如 `ctx.logger()`）。它们解释了为什么「服务」不只是 `ctx.foo = obj` 这么简单。
 - **第二段注释**给出了实现方式：`ctx.reflect.provide(name, this, this[Service.check])`。注册动作被收敛到 `reflect` 这一层，所以卸载时也只需要在同一层回收。
 
-原文在这里加了一句提醒：
+类注释还强调：
 
 > **注意这一句**：服务「automatically removed with the owning fiber」——它已经把第 16 课的 P3 答案提前埋在服务基类里了。
 
@@ -190,7 +156,7 @@ export abstract class Service<out T = never> {
 
 ### `vendor/cordis/src/context.ts`：Context 既是仓库也是入口
 
-原文点名了四处：
+四个源码位置分别回答不同问题：
 
 | 位置 | 内容 | 读它解决什么疑问 |
 |---|---|---|
@@ -215,13 +181,11 @@ export class ToolsService extends Service {
 - `static inject = ['systemPrompt']`：声明依赖，第 15 课的机制；
 - 类名与注释 `ToolsService`：它向 context 贡献的 key 是 `ctx.tools`，这是工具注册表与执行分发的入口。
 
-也就是说，**一个真实的服务同时用到了三课的内容**。原文特意选这段作例子，是想说明这些机制不是分开的教学玩具，而是同一行代码里的三个维度。
+也就是说，**一个真实的服务同时用到了三课的内容**。这些机制不是分开的教学玩具，而是同一行代码里的三个维度。
 
 这里还有一个跨层事实值得注意：工具注册表（Harness 层）依赖提示服务（Prompt 层）。为什么？因为工具 schema 要自动进入提示。这条依赖在第 15 课会被再次拿出来当「跨层依赖实例」。
 
 ## 权衡与失效模式
-
-改动点从 N 处收敛到 1 处不是免费的。本节列四处代价：间接性带来的定位成本、key 作为契约的改名成本、作用域覆盖导致的语义不一致，以及只换一半 Provider 的撕裂。
 
 - **间接性的代价**：定位「某个 key 当前由谁提供」需要装配树，不能靠 IDE 跳转。这也是 `--dump-config` 与启动诊断为什么是一等工具，而不是调试时临时想起来的技巧。
 - **服务命名是契约**：key 一旦发布就难改，破坏性变更要更新所有 consumer。在 pre-stable 阶段这是现实成本——你会看到改名比改实现更痛。
@@ -229,8 +193,6 @@ export class ToolsService extends Service {
 - **只换一半会撕裂**：换掉 fs 但没换 subprocess，于是「读文件在沙箱、跑命令在本地」。这不是服务仓库的错，而是 Provider 集合没换全——第 19 课会用「三角色 + 共享执行世界」补齐这个设计。
 
 ## 四层定位
-
-服务仓库横跨四层，本课的本体在哪一层要说清。本节把四个 key 对回四层，最后一行给出最激进的结论：连主循环本身也是服务。
 
 | 层 | 内容 |
 |---|---|
@@ -244,7 +206,7 @@ export class ToolsService extends Service {
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '1,40p' vendor/cordis/src/service.ts
 sed -n '16,45p' vendor/cordis/src/context.ts
 sed -n '96,104p' packages/core/tools/src/index.ts
@@ -256,7 +218,7 @@ ls packages/core/ | tr '\n' ' '        # 看脊柱六包
 1. `service.ts` 前 40 行里，类注释与构造函数注释应该把「立即注册 + 随 fiber 卸载」说全。如果只看到类定义没看到第二段注释，说明 `sed` 范围选窄了，往后看几行。
 2. `context.ts` 的 16–45 行应能同时看到 `interface Context`、`registry: RegistryService` 的注释、`class Context` 的开头。三者在同一段里，正好对应「仓库 / 入口 / 实现」三层。
 3. `tools/src/index.ts` 的 96–104 行应输出 `ToolsService extends Service` 与 `static inject = ['systemPrompt']`。请把这两行与你刚读的基类注释对上：`extends Service` 解释了它为什么能 `ctx.tools`。
-4. `ls packages/core/` 的输出是一串包名。原文的注释是「看脊柱六包」——不要急着给每个包分类，先确认 `tools`、`session`、`system-prompt`、`agent-loop` 这些第 13 课提到过的名字都在，说明你找对了目录。
+4. `ls packages/core/` 的输出是一串包名。先确认 `tools`、`session`、`system-prompt`、`agent-loop` 这些第 13 课提到过的名字都在，说明你找对了目录，不必急着给每个包分类。
 
 补一个对照实验：回到 MVP，把 `runTool()` 里的 `vfs` 换成 `remoteVfs`，数一数改了几处。再想想如果工具是 20 个、执行世界是 3 个，改动量是多少——这个乘法就是本课要消灭的东西。
 
@@ -268,13 +230,12 @@ ls packages/core/ | tr '\n' ' '        # 看脊柱六包
 
 ## 本课小结
 
-1. 服务以稳定 key 挂载，消费者按 key 找服务，而不是 import 具体实现（主线 2）。
-2. 这套结构把改动点从 N×M 收敛到 1 处，并让子 Context 能覆盖实现而不污染兄弟作用域（主线 2、4）。
-3. `Service` 基类「构造即注册、随 fiber 卸载」，已经预埋了第 16 课的可逆性（主线 5）。
-4. `ToolsService` 同时展示了继承服务、声明依赖、贡献 `ctx.tools` 三个维度（主线 5）。
-5. 换 Provider 不改工具的前提是契约抽象完整；只换 fs 不换 subprocess 仍会撕裂，留给第 19 课（主线 3）。
+1. Consumer 按稳定 key 获取当前作用域的服务，不必 import 具体 Provider；同一 key 可在子 Context 中替换。
+2. 服务仓库同时提供查找、作用域隔离与生命周期回收，不等同于进程级单例注册表。
+3. `Service` 在构造时注册，并随所属 fiber 卸载；注册与注销属于同一次安装。
+4. 换 Provider 不改工具以完整的接口契约为前提；只替换 fs 而遗漏 subprocess，仍会造成执行世界撕裂。
 
-留下的缺口：服务仓库只回答「挂在哪」，没有回答 key 之间「谁先就绪」——`ToolsService` 在 `packages/core/tools/src/index.ts:100` 写着 `static inject = ['systemPrompt']`，这条依赖被记录了却没被执行，加载顺序仍靠人排。第 15 课接过这一段。
+服务仓库不决定 key 之间的加载顺序；`ToolsService` 已声明 `static inject = ['systemPrompt']`，但依赖还需要门控执行。
 
 | 问题 | MVP 的做法 | 服务仓库的做法 |
 |---|---|---|
@@ -319,7 +280,7 @@ MVP 只有「Consumer 直接调用具体实现」一段：`case 'read_file': ret
 
 ## 缺陷闭环与下一课
 
-- **P5 → 服务仓库**。MVP 证据：`--stage 4`「硬编码本地 `vfs` 的真实工具=3/3，换执行世界需改动全部」。本课修法：把执行世界变成可替换的 `ctx` key，工具退化为 Consumer。还留下：只换 fs 不换 subprocess 的撕裂，交给 [第 19 课](/ai/harness/19-capability-seams) 的「三角色 + 共享执行世界」。
-- **P1 → 服务仓库打地基**。MVP 证据：`stage1()` 五职责焊死。本课修法：让执行环境、上下文、可观测、策略、失败处理各自成为独立服务，从而有地方挂监听器。还留下：策略如何挂上去，交给 [第 17 课](/ai/harness/17-typed-events-waterfall)。
+- **P5 → 服务仓库的第一步**。能力现在可以按 key 和作用域替换，并随 fiber 回收；接口的非功能契约、Provider/Consumer 的完整分工，以及 fs 与 subprocess 的一致迁移，留给 [第 19 课](/ai/harness/19-capability-seams)。
+- **P1 → 服务仓库打地基**。`stage1()` 中焊死的职责可拆成独立服务；策略如何挂到事件上，交给 [第 17 课](/ai/harness/17-typed-events-waterfall)。
 
 下一课解决服务仓库带来的新问题：服务多了，谁先加载？答案是 [15 · `inject` 依赖门控](/ai/harness/15-inject-dependency-gating)——用依赖图代替手写数组。

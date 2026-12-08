@@ -10,14 +10,12 @@
 
 ## 本课要回答的问题
 
-第 15 课用 `inject` 把「什么时候装」交给了依赖图：依赖齐备才激活，缺能力时插件安静地留在 pending。这套门控有一个前提没有交代——装上去的东西必须能被拆下来，否则每次热重载都叠加一份。`--stage 4` 的现场恰好否证了这个前提：卸载前提示段=2、卸载后=2，仍含 `EXTRA` 段=true。
+依赖门控决定「什么时候装」，但装上去的东西还必须能拆下来，否则每次热重载都会叠加一份。`--stage 4` 里卸载前后提示段都是 2、`EXTRA` 仍存在，说明注册只有安装方向。这里要回答：**怎样干净地拆下来？**
 
-服务怎么挂上去、什么时候挂，都已经有答案。本课问的是反方向：**怎么干净地拆下来？**
-
-MVP 的答案是一个笑话：
+MVP 的卸载函数是空实现：
 
 ```js
-// mvp/harness-mvp.mjs:266 的原文就是这一行
+// harness-mvp.mjs 的 uninstallNaive() 就是这个空实现
 const uninstallNaive = () => { /* 传统做法：没有 disposer，什么都不做 */ };
 ```
 
@@ -32,16 +30,6 @@ const uninstallNaive = () => { /* 传统做法：没有 disposer，什么都不�
 
 所以本课的问题是：**一个「能精确撤销自己」的注册机制，最少需要哪些性质？** 答案不是「写一个 uninstall 函数」——MVP 已经证明那不够；我们要的是一组**性质**，让「忘记卸载」在结构上不可能发生。
 
-## 本课的逻辑主线
-
-1. **因为**第 15 课的 `inject` 只保证「依赖齐备才装」，不保证「装上的能拆」，**所以**不可逆注册在 MVP 里表现为单向写入：`uninstallNaive()` 函数体为空，`--stage 4` 的提示段 2 → 2、仍含 `EXTRA` 段=true（P3）。
-2. **因此**注册必须返回一个只撤销本次安装的句柄（disposer），而不是数组下标：`splice(index, 1)` 在别的插件增删之后会删错对象，位置不是稳定的身份。
-3. **而**后注册的 effect 可能依赖先注册的，**所以**撤销顺序必须有保证。这里要区分两个层级：**同一个 effect 内部**注册的清理按 LIFO 逆序（`fiber.ts:455-465` 的 `disposables.splice(0).reverse()`）；**fiber 级别**则是并发撤销（`fiber.ts:742` 的 `Promise.all`），跨 fiber 的顺序安全由「先等依赖本服务的 fiber 卸载完」的循环保证。**并且**当作用域拥有一整棵 fiber 时，一次卸载就等于整体回滚，隔离从此靠销毁而不靠自觉。
-4. **但**精确与逆序还不够：热重载会连续执行 install → dispose → install，**因此**还需要幂等（`if (disposing) return disposalTask`）与可等待（`task.then(...)` 串行链），四条性质缺一条就有一种具体故障。
-5. **因此**验收不能只看「安装后有几个」，必须断言世界状态（`docs/testing.md` 的 `## Verify the world, not the self-report`）：装 → 卸 → 再装，第二步要回到安装前；而 `guard()` 虽然也走 effect，它的「可逆」不妨碍第 18 课的「单调」——两者说的不是同一件事。
-
-本课交付物：精确 / 逆序 / 幂等 / 可等待四条性质、`fiber.ts` 的 LIFO disposer 实现、HMR-safety 的三步测试口径，以及「作用域销毁即整体回滚」对 subagent 与测试隔离的承诺。
-
 ## 概念澄清
 
 | 概念 | 是什么 | 为什么需要它 | 没有它会怎样 |
@@ -52,15 +40,9 @@ const uninstallNaive = () => { /* 传统做法：没有 disposer，什么都不�
 | **LIFO** | 在**同一个 effect 内**按注册的逆序执行 disposer；跨 fiber 的顺序由「等依赖方先卸载」保证 | 后注册的可能依赖先注册的，逆序才能先拆上层再拆底座 | 先拆底座，监听器在拆除中访问已不存在的服务而抛异常 |
 | **HMR-safety** | 热重载 install → dispose → install 之后，世界状态与第一次一致的保证 | 让「装 → 卸 → 再装」成为可断言的验收路径，而不只看安装后数量 | 测试照样通过，第二次 install 后却有两份提示段、两个监听器 |
 
-- **依赖关系**：fiber 是回收的触发者，effect 是安装单位，disposer 是 effect 产出的句柄，LIFO 是 effect 内的回收顺序——四者是同一次安装的四个面。
-- **顺序**：先拿到 disposer（而不是下标），再由 fiber 卸载按「依赖方先走、本 fiber 并发撤销」跑完，HMR-safety 是这条链的验收方式。
-- **承接**：第 15 课决定「什么时候装」，本课决定「怎么干净地拆」。
-
 ## 核心原理
 
 ### 先看没有可逆注册的世界
-
-主线第 1 条把 P3 定位成「单向写入」，要判断影响面得先看它随场景放大成什么。四个场景各代表一种生命周期，它们会告诉你「卸载」到底是谁的责任。
 
 不可逆的注册本质上是**单向写入**：`install()` 往全局数组 push 一段，却没有对应的 `uninstall()` 操作。它的失效模式随使用场景放大：
 
@@ -74,8 +56,6 @@ const uninstallNaive = () => { /* 传统做法：没有 disposer，什么都不�
 四种场景共同说明：**卸载不是热重载的附属功能，而是作用域生命周期的一部分**。
 
 ### 注册 = 安装 + 精确 disposer
-
-上一节确认卸载属于生命周期，本节给出它的形式：每次注册返回一个函数，只撤销本次安装；再看 Cordis 为什么在两个不同层级上给出两种撤销顺序（主线第 2、3 条）。
 
 Cordis 的模型是：每次注册返回一个函数，调用它只撤销**本次安装**。撤销顺序分两层：
 
@@ -99,8 +79,6 @@ sequenceDiagram
 
 ### 四个必要性质
 
-逆序只是四条里的一条。本节把精确、逆序、幂等、可等待逐条对到具体故障——「少一条，卸载就只是看起来完成了」（主线第 4 条）。
-
 | 性质 | 为什么 |
 |---|---|
 | 精确 | 只删自己加的那一段/那一个监听，不误删别人的 |
@@ -119,8 +97,6 @@ sequenceDiagram
 
 ### HMR-safety：为什么只测「安装后有几个」不够
 
-四条性质齐了，还缺一种能抓住 P3 的验收方式。本节回答「为什么只测安装后数量不够」，并给出装 → 卸 → 再装三步与「断言世界状态」的依据（主线第 5 条）。
-
 热重载会连续执行 **install → dispose → install**。如果注册不可逆，第二次 install 后系统里会有**两份**提示段、**两个**监听器——这正是 MVP `stage4()` 的 `EXTRA` 段阴魂不散。
 
 很多人的测试是「安装插件 → 断言提示段数量 = 2 → 通过」。这个测试在不可逆的情况下**也会通过**，因为它只观察了安装后的状态。正确的测试策略是：
@@ -135,17 +111,13 @@ sequenceDiagram
 
 ### 作用域：卸载即整体回滚
 
-前面讲的是单个 effect 怎么撤，本节放大到作用域：子代理、临时会话、测试用例各自拥有 fiber，卸载即整体回滚。这解释了为什么隔离可以信任生命周期，而不必信任每个第三方插件都记得清理。
-
-有了可逆注册，作用域就有了清晰的语义：子代理拥有自己的 Context/fiber，卸载即整体回滚；临时会话结束，它的注册随 fiber 一起消失；测试用例结束，不需要手动清理全局状态。
+子代理、临时会话、测试用例可以各自拥有 Context/fiber；卸载作用域即整体回滚，相关注册随 fiber 一起消失，测试用例结束后也不需要手动清理全局状态。
 
 这意味着**隔离不靠「记得清理」，而靠「作用域销毁」**。这是插件市场与测试隔离的前提——你无法信任第三方插件都记得清理，但你可以信任作用域生命周期。
 
 ## dsh 源码精读
 
-四条性质必须能在源码里逐行指出，否则它们只是愿望清单。本节读 `fiber.ts:440-468` 的 `effect()`、`packages/core/tools/src/index.ts:384` 的真实消费者，再用 `docs/testing.md` 三节确认验收方法。
-
-这段代码验证主线第 3、4 条：`splice(0).reverse()` 同时实现精确与逆序，`if (disposing) return disposalTask` 与 `task.then(...)` 补齐幂等与可等待。它没证明什么：没证明每个插件都把 disposer 交回调用方——忘记返回等于退回 `uninstallNaive()`，这条要靠第 24 课的静态门禁检查导出契约。
+`fiber.ts:455-465` 的 `splice(0).reverse()` 实现清空与逆序，`if (disposing) return disposalTask` 与 `task.then(...)` 补齐幂等和可等待。源码不能保证每个插件都把 disposer 交回调用方；忘记返回等于退回 `uninstallNaive()`，需要第 24 课的静态门禁检查导出契约。
 
 ### `vendor/cordis/src/fiber.ts:440-468`：本课最重要的一段源码
 
@@ -180,9 +152,9 @@ effect(execute: () => Effect, label = 'anonymous'): any {
 - **`disposables` 数组**：每次 effect 内部可以产生多个 disposer（例如一个提示段加一个监听器），它们被收集在同一个数组里，共享同一次卸载。
 - **`splice(0).reverse()`**：先清空原数组再逆序，三重作用——取出后数组为空（防重复执行）、逆序（LIFO）、不边遍历边修改。这一行同时服务「精确」与「逆序」。
 - **`if (disposing) return disposalTask`**：已经进入清理流程就直接返回同一个 Promise。这是幂等的实现，也保证第二次调用能 await 到第一次的结果。
-- **`task.then(() => runDisposable(...))`**：前一个 disposer 返回 Promise 时，把后续串成链。**同一个 effect 内**的清理是**串行**的，不是并发 `Promise.all`——因为后注册的可能依赖先注册的，并发会破坏顺序。注意这条保证只覆盖 effect 内部；fiber 之间的撤销是并发的（`fiber.ts:742`），顺序靠「等依赖方先卸载」的循环。
+- **`task.then(() => runDisposable(...))`**：前一个 disposer 返回 Promise 时，把后续串成链。**同一个 effect 内**的清理是**串行**的，不是并发 `Promise.all`——因为后注册的可能依赖先注册的，并发会破坏顺序。注意这条保证只覆盖 effect 内部；fiber 之间的撤销是并发的（`fiber.ts:742` 的 `Promise.all`），顺序靠「等依赖方先卸载」的循环。
 
-原文用三行注释标出了三性质，并补了一句：`assertActive()` 与 `UNLOADING` 检查保证「卸载过程中不再接受新注册」。这句话对应第四条性质的边界情形。
+源码用三行注释标出了三性质，并补了一句：`assertActive()` 与 `UNLOADING` 检查保证「卸载过程中不再接受新注册」。这句话对应第四条性质的边界情形。
 
 ### `packages/core/tools/src/index.ts:385-387`：effect 的真实消费者
 
@@ -199,7 +171,7 @@ guard(guard: ToolGuard): () => void {
 - **`this.guards.effect(...)`**：guard 不是直接 `push` 进数组，而是包在 effect 里。于是它自动获得 LIFO、幂等、可等待，以及「fiber 卸载即回滚」。
 - **`{ label: 'tools.guard()' }`**：effect 带标签，用于诊断（`getEffects()` 能告诉你每个注册是谁装的）。这是间接性的一点点补偿。
 
-原文的判词是：**连安全策略的注册也是可逆的**，但它的效果单调（第 18 课）。这两句话不矛盾——「可逆」说的是注册动作能被撤销，「单调」说的是在生效期间多个 guard 只能让结果更严。第 18 课会展开。
+**连安全策略的注册也是可逆的**，但它的效果单调（第 18 课）。这两句话不矛盾——「可逆」说的是注册动作能被撤销，「单调」说的是在生效期间多个 guard 只能让结果更严。第 18 课会展开。
 
 ### `docs/testing.md`：HMR-safety 的方法论锚点
 
@@ -213,16 +185,12 @@ guard(guard: ToolGuard): () => void {
 
 ## 权衡与失效模式
 
-四条性质换来的是一整类 bug 的消失，代价是每个注册都要包一层 effect。本节列四处失效：样板开销、忘记保存 disposer、异步清理未 await、卸载中注册被 `INACTIVE_EFFECT` 拒绝。
-
 - **每个注册都要包一层 effect**：比起直接 `array.push` 有开销与写法约束，但它把「卸载正确性」从约定变成结构。这是用一点样板代码换一整类 bug 的消失。
 - **忘记返回/保存 disposer**：等于退回 MVP 的 `uninstallNaive()`。静态门禁会检查导出契约（第 24 课）——也就是说这类错误最终会被 CI 抓住，而不是靠 review。
 - **异步清理未 await**：disposer 返回 Promise，调用方不等就继续，会出现「卸载完成后连接还在写」的竞态。代码上 `await` 一下就解决，难的是意识到清理可能是异步的。
 - **卸载中注册**：`INACTIVE_EFFECT` 直接抛错，比静默留下幽灵好。但它也意味着插件的卸载逻辑不能「顺手再注册一个清理回调」——清理必须在安装阶段就安排好。
 
 ## 四层定位
-
-effect 不是 Harness 专属，四层都有注册。本节把提示段、上下文来源、事件监听器对回四层，确认它们共享同一套机制——这正是第 13 课那条因果链的最后一环。
 
 | 层 | 内容 |
 |---|---|
@@ -236,13 +204,13 @@ effect 不是 Harness 专属，四层都有注册。本节把提示段、上下�
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '440,470p' vendor/cordis/src/fiber.ts
 sed -n '380,395p' packages/core/tools/src/index.ts
 sed -n '1,12p'   docs/testing.md
 
 # 回看反面证据
-node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
+node $NOTE_REPO/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 ```
 
 **预期观察**：
@@ -252,7 +220,7 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 3. `docs/testing.md` 的 27–42 行应能看到 `Verify the world`、`Test the real entry path`、`Tiers` 这几节的标题或正文。读的时候想一件事：如果只测「安装后数量」，哪个幽灵注册会漏过去？
 4. `--stage 4` 的输出里找「卸载前提示段=2」「卸载后=2」「仍含 `EXTRA` 段=true」。这三句就是本课要消灭的现场；注意它同时是 P3 的验收证据。
 
-**对照练习**：把 Part I 第 12 课练习 A 写的「精确 disposer」与 `fiber.ts` 的实现逐条对照，列出你的实现缺了哪几条性质。原文的判断是：多数人会缺「可等待」与「UNLOADING 拒绝新注册」——因为这两条只在异步或重入场景才暴露。
+**对照练习**：把第 12 课练习 A 写的「精确 disposer」与 `fiber.ts` 的实现逐条对照，列出你的实现缺了哪几条性质。多数人会缺「可等待」与「UNLOADING 拒绝新注册」——这两条只在异步或重入场景才暴露。
 
 ## 常见误区
 
@@ -262,13 +230,13 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 
 ## 本课小结
 
-1. 注册 = 安装 + 精确 disposer；同一 effect 内按 LIFO 逆序撤销，先拆上层再拆底座（主线 2、3）。
-2. 四条性质缺一不可：精确、逆序、幂等、可等待，每条都对应一种具体故障（主线 4）。
-3. HMR-safety 的测试是「装 → 卸 → 再装」，断言世界状态而不是插件的自报告（主线 5）。
-4. 作用域让「卸载即整体回滚」，隔离不靠记得清理，而靠生命周期（主线 3）。
-5. `guard()` 也是 effect 的消费者：注册可逆，但效果单调——两件事不矛盾（主线 5）。
+1. 注册的身份是只撤销本次安装的 disposer，不是会被其他增删挪动的数组下标。
+2. 同一 effect 内的清理按 LIFO 串行执行；跨 fiber 先等待依赖方卸载，再并发撤销，不能把 effect 内的顺序外推到 fiber 之间。
+3. 精确、逆序、幂等、可等待分别防止误删、依赖先拆、重复卸载和异步清理未完成；卸载中拒绝新注册，避免留下无法回收的 effect。
+4. 作用域销毁可以整体回滚注册；HMR-safety 要经过「装 → 卸 → 再装」并断言实际世界状态，而不是只看安装后的数量或插件自报告。
+5. 注册可逆与求值单调是两个维度：`guard()` 可以随 effect 撤销，同时在生效期间不允许 denial 被放宽。
 
-留下的缺口：可逆只保证「拆得干净」，没有提供「挂到哪」——MVP 的策略仍写在主循环里，加一条要同时改 `if`、`handlers` 数组与策略快照（P1）。第 17 课的 typed events 提供可挂载、可卸载的挂载点。
+可逆注册只解决「拆得干净」，不提供行为挂载点；MVP 加策略仍要同时改主循环、`handlers` 数组和策略快照。
 
 | 性质 | 代码位置（`fiber.ts`） | 防住的故障 |
 |---|---|---|
@@ -284,7 +252,7 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 4
 
 <details><summary>参考答案</summary>
 
-在原文标注的 `fiber.ts:440-468` 段落内：LIFO 在 `for (const disposable of disposables.splice(0).reverse())`；幂等在 `if (disposing) return disposalTask`；可等待在 `task = task.then(() => runDisposable(disposable))` 以及 `return disposalTask = task`。
+在 `fiber.ts:440-468` 段落内：LIFO 在 `for (const disposable of disposables.splice(0).reverse())`；幂等在 `if (disposing) return disposalTask`；可等待在 `task = task.then(() => runDisposable(disposable))` 以及 `return disposalTask = task`。
 
 </details>
 
@@ -314,8 +282,8 @@ fiber 进入卸载流程后不会再执行第二轮清理，此时新注册的 e
 
 ## 缺陷闭环与下一课
 
-- **P3 → `effect()`**。MVP 证据：`--stage 4`「卸载前提示段=2，卸载后=2（期望回到 1）」「仍含 `EXTRA` 段=true」。本课修法：每次注册自带精确 disposer，同一 effect 内按 LIFO 逆序回滚、跨 fiber 由依赖等待保证顺序；再加 HMR-safety 回归测试，把「靠人记得」变成「结构与 CI 保证」。还留下：导出契约的静态检查，交给 [第 24 课](/ai/harness/24-invariants-and-regression)。
-- **P2 → 可逆注册是前提**。提示段之所以能「覆盖/卸载」，前提就是注册可逆；具体的提示段装配与 `assemble()` 在 [第 20 课](/ai/harness/20-prompt-sections-and-adapter) 展开。
-- **对第 15 课的呼应**：inject 让插件「等依赖齐了再装」，effect 让插件「装上去的都能拆」。两者合起来，插件生命周期才闭环。
+- **P3 → `effect()`**。精确 disposer、effect 内 LIFO、跨 fiber 依赖等待与 HMR-safety 测试共同回收幽灵注册；导出契约的静态检查交给 [第 24 课](/ai/harness/24-invariants-and-regression)。
+- **P2 → 可逆注册是前提**。提示段的覆盖与卸载都依赖可逆注册；具体装配与 `assemble()` 在 [第 20 课](/ai/harness/20-prompt-sections-and-adapter) 展开。
+- **生命周期闭环**：inject 决定依赖齐备后安装，effect 负责卸载时干净回收。
 
 下一课转向「可组合」：[17 · Typed Events 与 waterfall](/ai/harness/17-typed-events-waterfall)。它要解释为什么监听器也能享受本课的 effect 机制，以及为什么「可组合」不等于「安全」。

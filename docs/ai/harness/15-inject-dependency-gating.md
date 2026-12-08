@@ -10,9 +10,7 @@
 
 ## 本课要回答的问题
 
-第 14 课交付了服务仓库与四个稳定 key，也顺手记录了一条依赖：`packages/core/tools/src/index.ts:100` 的 `static inject = ['systemPrompt']`。缺口就在这条「被记录却没人执行」的依赖上——服务仓库只回答「挂在哪」，不回答「谁先就绪」；一旦有两条这样的依赖，加载顺序仍然只能由人排数组。
-
-服务一多，新问题立刻出现：**谁先加载？**
+`packages/core/tools/src/index.ts:100` 记录了 `static inject = ['systemPrompt']`，但服务仓库只回答「挂在哪」，不回答「谁先就绪」。服务一多，**谁先加载**就成了必须由框架回答的问题。
 
 MVP 的答案写死在代码里：
 
@@ -32,16 +30,6 @@ MVP 的答案写死在代码里：
 
 所以本课的问题是：**多个插件互相依赖时，怎样让「谁先加载」不再由人决定？**
 
-## 本课的逻辑主线
-
-1. **因为**第 14 课把执行世界变成了可替换的服务、插件数量从 3 个涨到十几个，**所以**「谁先加载」从没人关心的问题变成每次加插件都要回答的问题，而 MVP 的答案只有 `handlers` / `sections` 两个数组的下标。
-2. **但**数组下标承载的是位置而不是依赖：`readOnlyGuard` 排在 `autoApprove` 前面时 `deny` 生效，顺序一换 `deny` 就被洗成 `allow`（P8）。这暴露了「顺序承载语义」，正是 P4；但要留意修 P4 并不能顺带修 P8——合并语义是另一件事。
-3. **因此**把「我需要哪些服务」写进插件（`static inject = ['systemPrompt']`），让框架把依赖不齐的插件留在 pending、齐备才激活，加载顺序就由依赖图的拓扑序推出，配置行序只影响人阅读。
-4. **而** pending 是正常状态而不是错误，**所以**它必须可诊断：插件缺依赖时静默不动，只有启动快照能回答「现在卡在谁身上」，这也是第 24 课 `startup-diagnostics.ts` 存在的理由。
-5. **但** inject 只保证「服务是否可用」，不保证「副作用是否已发生」——`ToolsService` 等到了 `systemPrompt`，并不等于 `readOnlyGuard` 的 `deny` 不会被后面的 `allow` 洗掉，这一半留给第 18 课的单调 `guard()`。
-
-本课交付物：`static inject` 的三种写法及其归一化（`registry.ts` 的 `Inject.resolve`）、pending 的可诊断语义、拓扑序取代数组下标后的验收口径，以及「inject 与 guard 是互补的两道锁」这条边界。
-
 ## 概念澄清
 
 | 概念 | 是什么 | 为什么需要它 | 没有它会怎样 |
@@ -51,15 +39,9 @@ MVP 的答案写死在代码里：
 | **拓扑序** | 由依赖图推出的激活顺序；配置文件的行序只影响人阅读 | 加插件不用改启动序列，也不会踩坏别人的加载条件 | 行序被迫承载语义，配置一动就改变策略先后，直接击穿安全边界 |
 | **依赖门控** | 框架侧行为：依赖齐备才激活插件、执行安装逻辑，依赖后来就绪仍会补激活 | 把「前置能力在不在」的判断从主循环搬进框架 | 加载只能一次性排序，插件缺能力时只能走到一半才炸 |
 
-- **依赖关系**：第 14 课的稳定 key 是前提——没有可查的 key，就没有可声明的依赖。
-- **声明面与保证面**：`inject` 是插件写什么，依赖门控是框架做什么，pending 是门控工作时的中间态，拓扑序是它的输出。
-- **边界**：门控只解决「服务是否可用」，不解决「副作用是否已发生」，后者交给第 18 课的单调 guard。
-
 ## 核心原理
 
 ### 先看没有依赖门控的世界
-
-主线第 1 条说「谁先加载」成了每次加插件都要回答的问题，要看清它，先看没有门控时的启动序列长什么样。本节把那张全局有序清单里每一行隐含的人为约定摊开。
 
 没有 inject 时，启动序列是一张**全局有序清单**：
 
@@ -77,9 +59,7 @@ MVP 的答案写死在代码里：
 
 ### 声明式依赖
 
-上一节列出人手排序的三种后果：插入位置靠猜、缺依赖报错很晚、行序被迫承载语义。本节给出替代方案——把依赖写进插件，让框架等齐备再激活（主线第 3 条）。
-
-Cordis 的做法是把「我需要什么」写进插件：
+Cordis 把「我需要什么」写进插件，由框架等待依赖齐备再激活：
 
 ```ts
 export class ToolsService extends Service {
@@ -106,9 +86,7 @@ flowchart TB
 
 ### pending 不是失败，是可诊断的状态
 
-拓扑序给出顺序，读者自然会追问：还没轮到的那段时间，插件处于什么状态？这一节回答这个问题，并说明这个中间态为什么必须是可诊断的（主线第 4 条）。
-
-「等依赖」这个状态在 MVP 里不存在——要么加载成功，要么运行时炸。inject 把它变成一个**可观测的中间态**：
+在依赖齐备之前，插件处于 pending。「等依赖」这个状态在 MVP 里不存在——要么加载成功，要么运行时炸。inject 把它变成一个**可观测的中间态**：
 
 ```mermaid
 flowchart LR
@@ -126,9 +104,7 @@ flowchart LR
 
 ### 三个直接收益
 
-机制讲完，要换成可检验的承诺。本节三条收益就是本课的验收清单，第三条（行序不承载语义）在第 23 课的 patch 分层里还会被再要一次。
-
-原文把收益收敛为三条：
+依赖门控带来三条可检验的收益：
 
 1. **加插件不用改启动序列**：新插件自带依赖声明，插到任何位置都一样。这是「可扩展」最实际的检验标准。
 2. **缺依赖可诊断**：pending 状态会说明「在等谁」，而不是运行时 `undefined is not a function`。
@@ -136,9 +112,7 @@ flowchart LR
 
 ### 与「手写 if 分支」的对比
 
-三条收益里第二条最容易被低估。本节拿 MVP 的 `if (approvalInstalled)` 对照，说明门控把「前置能力在不在」从业务代码搬进框架，并指出「安静」既是优点也是诊断成本。
-
-MVP 里想让某个策略只在有审批服务时生效，主循环里得写：
+门控把「前置能力在不在」从业务代码搬进框架。MVP 里想让某个策略只在有审批服务时生效，主循环得写：
 
 ```js
 if (approvalInstalled) {
@@ -156,9 +130,7 @@ if (approvalInstalled) {
 
 ### `Inject` 形态的归一化
 
-到这里 inject 都写成数组，真实代码里有三种写法。本节说明 `Inject.resolve` 如何把它们归一化成同一个 map——归一化的意义是门控只需一条判断路径。
-
-依赖声明允许三种写法：
+依赖声明允许三种写法，`Inject.resolve` 会把它们归一化成同一个 map：
 
 | 写法 | 例子 | 适用 |
 |---|---|---|
@@ -170,13 +142,11 @@ if (approvalInstalled) {
 
 ## dsh 源码精读
 
-声明面只有一行，保证面全在 registry 与 fiber 里，所以必须读源码确认门控真的按依赖图走。本节三个锚点：`registry.ts` 的第 29 / 71–84 / 169–176 行，以及 `packages/core/tools/src/index.ts:100` 这条跨层依赖。
-
-这几行验证主线第 3 条：三种 inject 形态最后都写进同一个 `result`，所以门控只有一条判断路径；第 169、176 行还表明 `ctx.inject()` 只是 `ctx.plugin` 的语法糖。它没证明什么：没证明依赖图不会成环——环与可选依赖仍要人设计，`inject` 只让它们更早可见。
+`registry.ts` 第 29、71–84、169–176 行是主要锚点。三种 inject 形态最后都写进同一个 `result`，门控因此只有一条判断路径；第 169、176 行还表明 `ctx.inject()` 只是 `ctx.plugin` 的语法糖。依赖图仍可能成环，环与可选依赖需要架构设计，`inject` 只让它们更早可见。
 
 ### `vendor/cordis/src/registry.ts`：门控的三个锚点
 
-原文给出的摘录（保留行号）：
+关键实现位置（保留行号）：
 
 | 行 | 内容 | 读什么、为什么关键 |
 |---|---|---|
@@ -192,7 +162,7 @@ if (approvalInstalled) {
 
 ### 一个真实的 `ctx.inject` 用例
 
-`packages/interaction/user-approval/src/index.ts:190` 就是本课开头那条痛点的真实答案——「想让某条策略只在审批服务存在时生效」：
+`packages/interaction/user-approval/src/index.ts:190` 是一个真实的条件挂载用例：
 
 ```ts
 await this.ctx.inject(['systemPrompt'], (scope: Context) => {
@@ -203,7 +173,7 @@ await this.ctx.inject(['systemPrompt'], (scope: Context) => {
 })
 ```
 
-它做了三件事，正好对应本课的三条主线：依赖用**名字**声明而不是 `import`；依赖齐备才执行回调（不齐就停在 pending）；回调拿到的是限定作用域的 `scope`，卸载时随之撤销。注意这里没有 `@Inject()` 装饰器——仓库里的跨包插件基本都用这种回调形态，装饰器形态几乎没有消费者。读源码时以实际用法为准，不要以 JSDoc 里列出的所有可能性为准。
+它做了三件事：依赖用**名字**声明而不是 `import`；依赖齐备才执行回调（不齐就停在 pending）；回调拿到限定作用域的 `scope`，卸载时随之撤销。这里没有 `@Inject()` 装饰器——仓库里的跨包插件基本都用这种回调形态，装饰器形态几乎没有消费者。读源码时以实际用法为准，不要以 JSDoc 里列出的所有可能性为准。
 
 ### `packages/core/tools/src/index.ts:100`：活的跨层依赖
 
@@ -216,7 +186,7 @@ static inject = ['systemPrompt']
 - `ToolsService` 在 Harness 层；
 - `systemPrompt` 在 Prompt 层。
 
-原文的判词是：**Harness 层的工具注册表，依赖 Prompt 层的提示服务**。
+这条依赖的方向是：**Harness 层的工具注册表依赖 Prompt 层的提示服务**。
 
 这打破了一个常见直觉——以为分层就是「上层依赖下层，层内不回头」。真实系统里，工具要出现在提示中，就必须依赖提示装配服务；与其在 tools 里手写拼字符串（那就退回 P2 模板字符串），不如显式声明这条跨层依赖。
 
@@ -231,16 +201,12 @@ static inject = ['systemPrompt']
 
 ## 权衡与失效模式
 
-门控把顺序从人手里拿走，没把设计难度拿走。本节列四处：循环依赖、可选依赖与精简 profile 的取舍、pending 的诊断成本，以及「声明正确 ≠ 顺序正确」。
-
 - **循环依赖**：声明式依赖不能消除环，只让它更早可见。A 等 B、B 等 A 时，两个插件都会停在 pending。解法只能是分层设计——把共享部分下沉成第三个服务。
 - **可选依赖**：不是所有依赖都是硬的。把可选能力写成硬 inject，会让插件在精简 profile（如 `sdk-minimal`）里**无法加载**。这是「安全默认」与「可裁剪」之间的真实取舍。
 - **pending 的诊断成本**：依赖没齐时插件静默不动。静默本身是设计（不 crash），但必须配启动诊断快照才能看清——第 24 课的 `startup-diagnostics.ts` 就是为这个存在的。
 - **声明正确 ≠ 顺序正确**：如果两个插件互相不声明依赖，却隐含假设对方的副作用已经发生，门控帮不了你。inject 只解决「服务是否可用」，不解决「副作用是否已发生」。
 
 ## 四层定位
-
-本课主体在 Harness 层，但最能说明问题的是那个跨层例子。本节把 `ToolsService.inject = ['systemPrompt']` 放回四层，确认这是一条 Harness → Prompt 的回头箭头。
 
 | 层 | 内容 |
 |---|---|
@@ -251,7 +217,7 @@ static inject = ['systemPrompt']
 ## 动手实验
 
 ```bash
-cd /Users/cheeka/code/deepseek-harness
+cd "$DSH_REPO"                       # 先按导读设置 DSH_REPO
 sed -n '25,90p' vendor/cordis/src/registry.ts
 grep -rn "static inject" packages/core/ | head -15
 grep -rn "static inject" packages/session/ | head -10
@@ -260,7 +226,7 @@ grep -rn "static inject" packages/session/ | head -10
 对照 MVP：
 
 ```bash
-node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3 | grep '策略顺序'
+node $NOTE_REPO/dsh-agent-course/mvp/harness-mvp.mjs --stage 3 | grep '策略顺序'
 ```
 
 **预期观察**：
@@ -280,13 +246,12 @@ node /Users/cheeka/code/note/dsh-agent-course/mvp/harness-mvp.mjs --stage 3 | gr
 
 ## 本课小结
 
-1. `static inject` 声明「我需要哪些服务」，框架让插件在依赖齐备前保持 pending（主线 3）。
-2. 加载顺序因此是依赖图的拓扑序，而不是配置文件的行序（主线 3）。
-3. 收益有三：加插件不改启动序列、缺依赖可诊断、行顺序不承载语义（主线 3、4）。
-4. 三种 inject 写法被归一化成普通 map，装饰器与类写法可混用（主线 3）。
-5. inject 解决「服务是否可用」，不解决「副作用是否已发生」；安全策略还需要第 18 课的单调 guard（主线 5）。
+1. `static inject` 同时是依赖声明和激活条件；依赖未齐备时插件保持 pending，后来齐备仍会补激活。
+2. 激活顺序由依赖图的拓扑序推导，配置行序只承担可读性与合并组织。
+3. 数组、对象和类继承三种声明会归一化成同一个 map，门控只需一条判断路径。
+4. 依赖门控不消除环与可选依赖的设计问题，也不保证插件假设的副作用已经发生；硬策略不可覆盖需要单独的单调语义。
 
-留下的缺口：门控只解决「什么时候装」，没有解决「装上去的怎么干净地拆」——`--stage 4` 的卸载后提示段仍然是 2（期望 1），仍含 `EXTRA` 段=true。第 16 课用可逆 `effect()` 接这一段。
+门控只决定「什么时候装」，不负责「怎么拆」。MVP 卸载后提示段仍为 2、`EXTRA` 仍存在，说明注册还缺少精确撤销。
 
 | 需求 | MVP 的改法 | inject 的改法 |
 |---|---|---|
@@ -331,8 +296,8 @@ MVP：要改主循环（加 `if` 分支或调整遍历）、改 `handlers` 数�
 
 ## 缺陷闭环与下一课
 
-- **P4 → inject**。MVP 证据：`--stage 4` 中 `sections` / `handlers` 靠数组下标决定语义；第 10 课证明顺序能直接击穿安全边界（P8）。本课修法：让依赖决定加载，`--dump-config` 可观测 pending。还留下：inject 只保证「服务可用」，不保证「硬策略不可被覆盖」，这一半交给 [第 18 课](/ai/harness/18-tool-pipeline-guard) 的单调 guard——两者是互补的两道锁，不能互相替代。
-- **P8 的伏笔**。MVP 证据：顺序一变 deny 就被 allow 洗掉。本课只是把「顺序」从人手里拿走，但事件机制本身仍可能让后者覆盖前者；真正的语义封闭在 18 课。
-- **留给第 23 课**：可选依赖与精简 profile（`sdk-minimal`）的取舍，最终要靠 bundle / profile / patch 分层来回答；`packages/bundle/base/cordis.patch.yml` 前 14 行注释会在那里精读。
+- **P4 → inject**。依赖决定加载，pending 可通过 `--dump-config` 观测；数组下标不再承担激活语义。inject 只保证服务可用，不保证硬策略不可覆盖，后者交给 [第 18 课](/ai/harness/18-tool-pipeline-guard) 的单调 guard。
+- **P8 的边界**。把加载顺序从人手里拿走，并没有改变 waterfall 后者覆盖前者的合并语义；顺序一变 deny 被 allow 洗掉的问题仍在。
+- **留给第 23 课**：可选依赖与精简 profile（`sdk-minimal`）的取舍，由 bundle / profile / patch 分层回答；`packages/bundle/base/cordis.patch.yml` 前 14 行注释会在那里精读。
 
 下一课处理另一个方向的正确性：[16 · 注册是可逆 effect](/ai/harness/16-reversible-effect)。依赖门控解决「什么时候装」，可逆 effect 解决「怎么干净地拆」。
